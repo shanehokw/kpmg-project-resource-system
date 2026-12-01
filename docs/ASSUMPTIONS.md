@@ -1,0 +1,59 @@
+# Assumptions, Limitations and Production Improvements
+
+Companion to [PLAN.md](PLAN.md). The README summarises this file.
+
+## Business assumptions
+
+| # | Assumption | Reason |
+|---|---|---|
+| A1 | Each user has exactly one role: Administrator, Project Manager or Consultant. | Keeps authorization simple. A PM who also logs hours is out of scope. |
+| A2 | Administrators manage people and projects but do not approve timesheets. | Approval accountability stays with the project's PM. |
+| A3 | Each project has exactly one PM. | One approver per timesheet. |
+| A4 | One timesheet covers one consultant, one project and one ISO week (Monday start), with one entry per day. | Gives every timesheet a single approver. Enterprise tools often use one weekly timesheet across all projects with per-line approval routing; that is a deliberate simplification here. |
+| A5 | 1 day = 8 hours for duration input (`1d`). | Common consulting convention. |
+| A6 | Durations are stored as whole minutes; any whole minute is allowed. | No rounding errors; no billing increment imposed. |
+| A7 | Duration input must carry a unit (`d`, `h`, `m`). Bare numbers are rejected. | Avoids ambiguity between hours and days. |
+| A8 | A consultant cannot log more than 24 hours on one date across all projects. | Basic data-quality rule. |
+| A9 | Timesheets can be submitted for the current or past weeks only. There is no backdating limit. | Blocks obviously wrong future entries. Period close is out of scope. |
+| A10 | Entry dates must fall within both the assignment period and the project dates. | An assignment defines when a consultant may bill to a project. |
+| A11 | Rejection applies to the whole timesheet and requires a reason. | Per-entry rejection would double the state model. |
+| A12 | An approved timesheet is locked permanently. There is no reopen. | Approved hours feed billing and payroll. |
+| A13 | When a project's PM changes, the current PM decides pending timesheets. | Authorization checks the manager at the moment of the decision, matching normal team handover. |
+| A14 | Ending an assignment sets its end date. Existing timesheets stay visible, and pending ones can still be decided. | History survives. |
+| A15 | An inactive project accepts no new assignments or timesheets, but pending timesheets can still be decided. | Lets a project wind down cleanly. |
+| A16 | Users, projects and assignments are never hard-deleted; they are deactivated. Only a consultant's own DRAFT timesheet can be deleted. | Timesheets are financial records. |
+| A17 | A user's role can change only while they have no managed projects, assignments or timesheets. | Prevents orphaned or inconsistent data. |
+| A18 | Week boundaries and "today" are computed in one configurable `TIME_ZONE` (default UTC). | Per-user time zones are out of scope. |
+| A19 | The Administrator role is separate from Django's superuser flag. Django admin is read-only and for operations staff only. | All writes go through the services, so the audit trail and business rules cannot be bypassed. |
+
+## Known limitations
+
+| # | Limitation |
+|---|---|
+| L1 | One weekly timesheet per project, not one across all projects. |
+| L2 | No forced password change on first login and no invite-by-email flow. The admin sets the initial password. |
+| L3 | DRF tokens are stored unhashed, never expire, and are limited to one per user. |
+| L4 | Login, logout and failed-login events are not written to the audit table. |
+| L5 | Editing and resubmitting a timesheet over the API needs the timesheet ID, which the client gets from the `409` response or a listing. There is no "sync this week" upsert. |
+| L6 | Concurrent double-approve is prevented by row locking, but has no automated test. SQLite ignores row locking. |
+| L7 | Throttle counters use the local-memory cache, so they are not shared across processes. |
+| L8 | No per-user time zones. |
+| L9 | No timesheet period close or backdating limit. |
+| L10 | No notifications. |
+| L11 | Anything left in Tier 2 or Tier 3 of the plan. The README lists these with their designs. |
+
+## Production improvements
+
+| Area | Improvement |
+|---|---|
+| API authentication | OAuth2 client credentials (`django-oauth-toolkit`) for system-to-system integrations; hashed, expiring, multiple tokens per user (`django-rest-knox`); scoped tokens such as read-only or no approval rights. |
+| API safety | `Idempotency-Key` header on `POST`; a server-side switch that disables approve and reject for API tokens. |
+| API scale | Redis-backed throttling and caching; cursor pagination for large lists. |
+| API versioning | Keep `/api/v1/` stable; publish `/api/v2/` alongside it for breaking changes, with a deprecation window; OpenAPI schema diff checked in CI. |
+| MCP | For a remote (HTTP) MCP server, OAuth 2.1 as the MCP specification requires; scoped tokens per agent. |
+| Accounts | Forced password change, invite-by-email, single sign-on (SSO), multi-factor authentication (MFA). |
+| Audit | Login, logout and failed-login events; export to a write-once store. |
+| Timesheets | One weekly timesheet across all projects with per-line approval routing; period close; reopen by admin with audit; delegated approvers. |
+| Observability | JSON logs shipped to a central store; metrics and error tracking (for example Sentry); health-check endpoint. |
+| Notifications | Email or chat notification on submit, approve and reject, delivered asynchronously (for example Celery). |
+| Deployment | Docker image, managed PostgreSQL, a CD pipeline with staging, secrets from a secret manager. |
