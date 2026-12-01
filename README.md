@@ -2,7 +2,71 @@
 
 A small Django application for a consulting firm. Administrators manage consultants and projects, Project Managers assign consultants and approve timesheets, and Consultants submit weekly timesheets. A server-rendered UI serves people; a versioned REST API serves integrations.
 
-> Setup, run, test, sample accounts and architecture sections are added as the build progresses.
+> Test, sample accounts and architecture sections are added as the build progresses.
+
+## Getting started
+
+### Prerequisites
+
+| Tool | Version | Used for |
+|---|---|---|
+| Python | 3.12 | The application |
+| Docker with Docker Compose | Any recent | Local PostgreSQL |
+
+Any PostgreSQL 17 server works in place of Docker; point the `POSTGRES_*` settings in `.env` at it.
+
+### Setup
+
+```bash
+git clone <repository-url>
+cd <repository-folder>
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+pre-commit install
+cp .env.example .env
+```
+
+Then edit `.env`:
+
+- `DJANGO_SECRET_KEY`: any long random string. One way to make one:
+  `python -c "import secrets; print(secrets.token_urlsafe(50))"`
+- `POSTGRES_PASSWORD`: any password for your local database.
+
+All settings are read from environment variables; `.env` is only a convenience for local development and is ignored by git.
+
+| Variable | Required | Default | Purpose |
+|---|---|---|---|
+| `DJANGO_SECRET_KEY` | Yes | — | Signing key |
+| `DJANGO_DEBUG` | No | `false` | Debug mode |
+| `DJANGO_ALLOWED_HOSTS` | No | `localhost,127.0.0.1` | Comma-separated host names |
+| `DJANGO_TIME_ZONE` | No | `UTC` | Time zone for week boundaries and "today" |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Yes | — | Database name and credentials |
+| `POSTGRES_HOST`, `POSTGRES_PORT` | No | `localhost`, `5432` | Database address |
+
+### Database
+
+PostgreSQL is the only supported database.
+
+```bash
+docker compose up -d db
+python manage.py migrate
+```
+
+`docker compose` reads the same `.env` file, so Django and the container share one set of credentials. Data persists in the `postgres-data` volume; `docker compose down -v` deletes it.
+
+### Run
+
+```bash
+python manage.py createsuperuser
+python manage.py runserver
+```
+
+| URL | What it is |
+|---|---|
+| http://localhost:8000/django-admin/ | Read-only Django admin, superusers only (ADR 0008) |
+
+A superuser always has the Administrator role. Demo accounts for every role come with the seed command (added in a later step).
 
 ## Documentation
 

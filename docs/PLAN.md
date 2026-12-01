@@ -70,10 +70,10 @@ Allowed transitions are a Python constant in `timesheets/services.py`, not a dat
 
 ```python
 ALLOWED_TRANSITIONS = {
-    TimesheetStatus.DRAFT:     {TimesheetStatus.SUBMITTED},
+    TimesheetStatus.DRAFT: {TimesheetStatus.SUBMITTED},
     TimesheetStatus.SUBMITTED: {TimesheetStatus.APPROVED, TimesheetStatus.REJECTED},
-    TimesheetStatus.REJECTED:  {TimesheetStatus.SUBMITTED},
-    TimesheetStatus.APPROVED:  set(),
+    TimesheetStatus.REJECTED: {TimesheetStatus.SUBMITTED},
+    TimesheetStatus.APPROVED: set(),
 }
 ```
 
