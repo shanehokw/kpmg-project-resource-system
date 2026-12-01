@@ -46,7 +46,7 @@ One role per user: `ADMIN`, `PM`, `CONSULTANT`. The role is separate from Django
 | `TimesheetEntry` | `timesheet`, `date`, `duration_minutes`, `note` | Unique (`timesheet`, `date`); `0 < duration_minutes ≤ 1440` and date within the week (service) |
 | `AuditEvent` | `actor` → User, `event_type` (enum), `entity_type` (enum), `entity_id`, `data` (JSON), `channel` (enum: `UI` / `API` / `CLI`), `created_at` | Append-only; indexes on (`entity_type`, `entity_id`) and `created_at` |
 
-Uniqueness is a database `UniqueConstraint`; every other rule marked (service) is enforced in code, not by a database check (README, Database columns). All foreign keys use `on_delete=PROTECT`. No hard deletes except a consultant's own DRAFT timesheet.
+Uniqueness is a database `UniqueConstraint`; every other rule marked (service) is enforced in code, not by a database check (README, Database columns). All foreign keys use `on_delete=PROTECT`, except `TimesheetEntry.timesheet` (`CASCADE`), so deleting a DRAFT timesheet removes its entries. No hard deletes except a consultant's own DRAFT timesheet.
 
 ---
 
