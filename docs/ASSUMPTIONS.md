@@ -35,7 +35,7 @@ Companion to [PLAN.md](PLAN.md). The README summarises this file.
 | L3 | DRF tokens are stored unhashed, never expire, and are limited to one per user. |
 | L4 | Login, logout and failed-login events are not written to the audit table. |
 | L5 | Editing and resubmitting a timesheet over the API needs the timesheet ID, which the client gets from the `409` response or a listing. There is no "sync this week" upsert. |
-| L6 | Concurrent double-approve is prevented by row locking, but has no automated test. SQLite ignores row locking. |
+| L6 | Concurrent double-approve is prevented by row locking, but has no automated test. |
 | L7 | Throttle counters use the local-memory cache, so they are not shared across processes. |
 | L8 | No per-user time zones. |
 | L9 | No timesheet period close or backdating limit. |

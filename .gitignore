@@ -17,7 +17,6 @@ venv/
 htmlcov/
 
 # Django
-db.sqlite3
 staticfiles/
 media/
 

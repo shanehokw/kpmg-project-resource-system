@@ -1,0 +1,125 @@
+# Project Resource & Timesheet Management System
+
+A small Django application for a consulting firm. Administrators manage consultants and projects, Project Managers assign consultants and approve timesheets, and Consultants submit weekly timesheets. A server-rendered UI serves people; a versioned REST API serves integrations.
+
+> Setup, run, test, sample accounts and architecture sections are added as the build progresses.
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/PLAN.md](docs/PLAN.md) | Scope, roles, data model, business rules, API, tests, CI, build order |
+| [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md) | Business assumptions, known limitations, production improvements |
+| [docs/adr/](docs/adr/) | Architecture decision records |
+| [CONTEXT.md](CONTEXT.md) | Domain glossary |
+| [AGENTS.md](AGENTS.md) | Instructions for AI coding assistants |
+
+## Development conventions
+
+### Branches
+
+| Branch | Purpose |
+|---|---|
+| `main` | Matches the latest release. Receives merges from `release/*` only. |
+| `dev` | Integration branch |
+| `feature/<slug>`, `fix/<slug>`, `docs/<slug>`, `chore/<slug>` | One per change, cut from `dev`, merged into `dev` by pull request |
+| `release/x.y.z` | Cut from `dev` at a milestone; fixes and docs only; merged into `main`, then back into `dev`; kept as a record |
+
+Pull requests are merged by the repository owner once CI is green.
+
+### Commits
+
+[Conventional Commits](https://www.conventionalcommits.org/): `type(scope): subject`.
+
+- Types: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `ci`.
+- Scope is optional and names the app or area, e.g. `feat(timesheets): add submit service`.
+- Subject in the imperative mood, 72 characters or fewer.
+
+### Pull requests
+
+Use the template in `.github/pull_request_template.md`: summary, linked plan section or ADR, how it was tested, and the checklist.
+
+### Code style
+
+- `ruff format` and `ruff check` (rules `E`, `F`, `I`, `B`, `UP`, `DJ`), configured in `pyproject.toml`.
+- `pre-commit` runs ruff plus whitespace, merge-conflict and private-key checks. Install once with `pre-commit install`.
+- `.editorconfig` sets whitespace and line endings.
+- Type hints on every service and selector signature.
+- Dependencies pinned to exact versions in `requirements.txt` and `requirements-dev.txt`.
+
+### Code layout
+
+Each Django app uses the same files:
+
+| File | Holds |
+|---|---|
+| `models.py` | Models and queryset methods such as `visible_to(user)` |
+| `services.py` | Every write and every business rule |
+| `selectors.py` | Reads shared by the UI and the API |
+| `views.py`, `forms.py`, `urls.py` | Template UI: input handling and rendering only |
+| `templates/<app>/` | Templates |
+| `tests/` | Tests for the app |
+
+The `api` app holds serializers, API views, permission classes and the exception handler. It calls the same services and selectors as the template views.
+
+### Naming
+
+- Functions and methods are named `verb_noun` wherever possible: `submit_timesheet`, `parse_duration`, `record_event`, `list_pending_timesheets`, `format_duration`.
+- Services take keyword-only arguments, actor first: `submit_timesheet(*, actor, timesheet, channel)`. They raise domain exceptions and never return HTTP responses.
+- Booleans read as a question: `is_active`, `has_pending_timesheets`, `can_approve`.
+- No magic strings or numbers. A fixed set of values is an enum (`TimesheetStatus.SUBMITTED`, `AuditEventType.TIMESHEET_APPROVED`, `ErrorCode.DUPLICATE_TIMESHEET`); any other repeated or meaningful literal is a module-level `UPPER_SNAKE_CASE` constant (`MINUTES_PER_WORKDAY = 480`, `MAX_MINUTES_PER_DAY = 1440`). Constants live in the module that owns the concept; shared ones in that app's `constants.py`.
+- URL names are namespaced: `timesheets:detail`.
+- Audit event types are `entity.past_tense_verb`: `timesheet.approved`.
+- Domain terms follow [CONTEXT.md](CONTEXT.md).
+
+### Database columns
+
+- A column with a fixed set of values is an enum: a Django `TextChoices` class passed as `choices=`. Examples: `Timesheet.status`, `User.role`, `AuditEvent.channel`, `AuditEvent.event_type`.
+- Value rules (allowed enum values, duration limits, Monday week start, date ranges, required rejection reason) are enforced in code: services, forms and serializers. The database has no `CheckConstraint`s.
+- Uniqueness is enforced in the database with `UniqueConstraint`, because a code-only check can lose a race between two concurrent requests. Services also check first, so users get a clear error message instead of an `IntegrityError`.
+- Enum values are stored as uppercase strings (`SUBMITTED`); the label is what the UI shows (`Submitted`). Audit event types are the exception: dotted `entity.past_tense_verb` values (`timesheet.approved`), so they group by entity.
+- Durations are integer minutes (`duration_minutes`); dates and times use `DateField` and timezone-aware `DateTimeField`.
+
+### Tests
+
+- pytest with pytest-django; shared fixtures in `conftest.py`.
+- Test names describe behaviour and outcome: `test_<behaviour>_<expected>`.
+
+## Architecture decision records
+
+ADRs live in [docs/adr/](docs/adr/) as `NNNN-short-slug.md`, numbered in sequence.
+
+**When to write one.** Only when a decision is all three:
+
+1. Hard to reverse.
+2. Surprising to a new reader without context.
+3. The result of a real trade-off between genuine alternatives.
+
+Decisions that miss any of these go in [docs/PLAN.md](docs/PLAN.md) or a code comment instead.
+
+**Format.**
+
+```md
+# NNNN. Short title
+
+Status: proposed | accepted | deprecated | superseded by ADR-NNNN
+Date: YYYY-MM-DD
+
+1–3 paragraphs: the context, the decision, and why.
+
+## Considered options   (only when the rejected options are worth remembering)
+## Consequences        (only when downstream effects are not obvious)
+```
+
+**Changing a decision.** Write a new ADR, set the old one's status to `superseded by ADR-NNNN`, and leave the old text unchanged.
+
+| ADR | Decision |
+|---|---|
+| [0001](docs/adr/0001-shared-service-layer.md) | Template UI and API share one service and selector layer |
+| [0002](docs/adr/0002-timesheet-per-project-week.md) | One timesheet per consultant, project and week |
+| [0003](docs/adr/0003-drf-token-authentication.md) | DRF token authentication instead of JWT |
+| [0004](docs/adr/0004-mcp-adapter-over-rest-api.md) | MCP adapter calls the REST API only |
+| [0005](docs/adr/0005-explicit-audit-events.md) | Generic append-only audit table written explicitly by services |
+| [0006](docs/adr/0006-404-for-unseen-records.md) | `404` for records outside the user's scope, `403` for forbidden actions |
+| [0007](docs/adr/0007-durations-as-integer-minutes.md) | Durations stored as integer minutes; input requires a unit |
+| [0008](docs/adr/0008-role-separate-from-django-admin.md) | Application role separate from Django admin flags; Django admin read-only |

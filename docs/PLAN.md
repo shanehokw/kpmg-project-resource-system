@@ -1,6 +1,6 @@
 # Project Resource & Timesheet Management System — Plan
 
-Source of truth for scope and design decisions. Assumptions and limitations live in [ASSUMPTIONS.md](ASSUMPTIONS.md). The README draws from both.
+Source of truth for scope and design decisions. Assumptions and limitations live in [ASSUMPTIONS.md](ASSUMPTIONS.md); the reasoning behind key decisions lives in [adr/](adr/). The README draws from all three.
 
 ---
 
@@ -39,14 +39,14 @@ One role per user: `ADMIN`, `PM`, `CONSULTANT`. The role is separate from Django
 
 | Model | Key fields | Constraints |
 |---|---|---|
-| `User` (custom, before first migration) | `role` (TextChoices), standard auth fields, `is_active` | — |
-| `Project` | `code`, `name`, `client`, `manager` → User (PM), `start_date`, `end_date`, `is_active` | Unique `code`; manager must have role PM |
-| `ProjectAssignment` | `project`, `consultant`, `start_date`, `end_date` (nullable), `assigned_by` | Unique (`project`, `consultant`); consultant must have role CONSULTANT |
-| `Timesheet` | `consultant`, `project`, `week_start`, `status`, `submitted_at`, `decided_by`, `decided_at`, `rejection_reason` | Unique (`consultant`, `project`, `week_start`); `week_start` is a Monday |
-| `TimesheetEntry` | `timesheet`, `date`, `duration_minutes`, `note` | Unique (`timesheet`, `date`); `0 < duration_minutes ≤ 1440`; date within the week |
-| `AuditEvent` | `actor` → User, `event_type`, `entity_type`, `entity_id`, `data` (JSON), `channel` (`ui` / `api` / `cli`), `created_at` | Append-only; indexes on (`entity_type`, `entity_id`) and `created_at` |
+| `User` (custom, before first migration) | `role` (enum), standard auth fields, `is_active` | — |
+| `Project` | `code`, `name`, `client`, `manager` → User (PM), `start_date`, `end_date`, `is_active` | Unique `code`; manager must have role PM (service) |
+| `ProjectAssignment` | `project`, `consultant`, `start_date`, `end_date` (nullable), `assigned_by` | Unique (`project`, `consultant`); consultant must have role CONSULTANT (service) |
+| `Timesheet` | `consultant`, `project`, `week_start`, `status` (enum), `submitted_at`, `decided_by`, `decided_at`, `rejection_reason` | Unique (`consultant`, `project`, `week_start`); `week_start` is a Monday (service) |
+| `TimesheetEntry` | `timesheet`, `date`, `duration_minutes`, `note` | Unique (`timesheet`, `date`); `0 < duration_minutes ≤ 1440` and date within the week (service) |
+| `AuditEvent` | `actor` → User, `event_type` (enum), `entity_type` (enum), `entity_id`, `data` (JSON), `channel` (enum: `UI` / `API` / `CLI`), `created_at` | Append-only; indexes on (`entity_type`, `entity_id`) and `created_at` |
 
-All foreign keys use `on_delete=PROTECT`. No hard deletes except a consultant's own DRAFT timesheet.
+Uniqueness is a database `UniqueConstraint`; every other rule marked (service) is enforced in code, not by a database check (README, Database columns). All foreign keys use `on_delete=PROTECT`. No hard deletes except a consultant's own DRAFT timesheet.
 
 ---
 
@@ -70,10 +70,10 @@ Allowed transitions are a Python constant in `timesheets/services.py`, not a dat
 
 ```python
 ALLOWED_TRANSITIONS = {
-    Status.DRAFT:     {Status.SUBMITTED},
-    Status.SUBMITTED: {Status.APPROVED, Status.REJECTED},
-    Status.REJECTED:  {Status.SUBMITTED},
-    Status.APPROVED:  set(),
+    TimesheetStatus.DRAFT:     {TimesheetStatus.SUBMITTED},
+    TimesheetStatus.SUBMITTED: {TimesheetStatus.APPROVED, TimesheetStatus.REJECTED},
+    TimesheetStatus.REJECTED:  {TimesheetStatus.SUBMITTED},
+    TimesheetStatus.APPROVED:  set(),
 }
 ```
 
@@ -232,7 +232,7 @@ Local stdio server using the Python `mcp` SDK. Reads the user's API token from a
 | `approve_timesheet` | `POST /timesheets/{id}/approve/` |
 | `reject_timesheet` | `POST /timesheets/{id}/reject/` |
 
-Guardrails: approve and reject carry `destructiveHint`; one `timesheet_id` per call (no bulk); reject requires a reason; notes returned as a labelled data field (prompt-injection awareness); the MCP client's per-call approval prompt stays on; audit rows record `channel: "api"`.
+Guardrails: approve and reject carry `destructiveHint`; one `timesheet_id` per call (no bulk); reject requires a reason; notes returned as a labelled data field (prompt-injection awareness); the MCP client's per-call approval prompt stays on; audit rows record channel `API`.
 
 ---
 
@@ -269,19 +269,15 @@ GitHub Actions on pull requests to `main`, `dev` and `release/*`:
 
 ## 11. Git workflow
 
-| Branch | Purpose |
-|---|---|
-| `main` | Always matches the latest release. Receives merges from `release/*` only. |
-| `dev` | Integration branch, cut from `main` after this plan commit |
-| `feature/*` | One per vertical slice, merged into `dev` by PR |
-| `release/0.x.0` | Cut from `dev` at a milestone; fixes and README updates only; merged into `main` by PR, then back into `dev`; kept as a record |
+Branches, commits and pull requests follow the **Development conventions** section of the [README](../README.md). `dev` is cut from `main` after the first docs commit; one `feature/*` branch per vertical slice.
+
 ---
 
 ## 12. Build order and tiers
 
 ### Tier 1: must
 
-1. Scaffold: settings from environment, custom User, Docker Compose for PostgreSQL, SQLite fallback via `DATABASE_URL`, `.env.example`.
+1. Scaffold: settings from environment, custom User, Docker Compose for PostgreSQL, `.env.example`.
 2. Models and migrations.
 3. Duration parser and its tests.
 4. Exceptions, `record_event`, selectors (`visible_to`), services.
