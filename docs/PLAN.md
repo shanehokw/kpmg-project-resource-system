@@ -140,7 +140,7 @@ Domain exceptions: `NotAllowed` → 403, `NotFound` → 404, `InvalidTransition`
 ### Audit
 
 - Written explicitly by services via `record_event(actor, event_type, entity, data, channel)`, inside the same transaction as the change.
-- Events: `user.created`, `user.updated`, `user.deactivated`, `project.created`, `project.updated`, `assignment.added`, `assignment.ended`, `timesheet.created`, `timesheet.updated`, `timesheet.submitted`, `timesheet.approved`, `timesheet.rejected`, `api_token.regenerated`.
+- Events: `user.created`, `user.updated`, `user.deactivated`, `project.created`, `project.updated`, `assignment.added`, `assignment.ended`, `timesheet.created`, `timesheet.updated`, `timesheet.deleted` (DRAFT only), `timesheet.submitted`, `timesheet.approved`, `timesheet.rejected`, `api_token.regenerated`.
 - `data` holds changed field names and values only; never passwords or tokens.
 - Viewing: status history block on the timesheet detail page; full log in read-only Django admin (superusers only).
 
