@@ -53,7 +53,9 @@ Companion to [PLAN.md](PLAN.md). The README summarises this file.
 | MCP | For a remote (HTTP) MCP server, OAuth 2.1 as the MCP specification requires; scoped tokens per agent. |
 | Accounts | Forced password change, invite-by-email, single sign-on (SSO), multi-factor authentication (MFA). |
 | Audit | Login, logout and failed-login events; export to a write-once store. |
-| Timesheets | One weekly timesheet across all projects with per-line approval routing; period close; reopen by admin with audit; delegated approvers. |
+| Timesheets | One weekly timesheet across all projects with per-line approval routing; period close; reopen by admin with audit; delegated approvers. Move the transition table to a state-machine library (for example viewflow's FSM) once states and side effects grow. |
+| Project lifecycle | Replace `is_active` with PROPOSED → ACTIVE → ON_HOLD → CLOSED, with rules such as no timesheets while on hold and close only when nothing is pending. |
+| User lifecycle | Replace `is_active` with INVITED → ACTIVE → SUSPENDED → OFFBOARDED, tied to invite-by-email and single sign-on (SSO) provisioning. |
 | Observability | JSON logs shipped to a central store; metrics and error tracking (for example Sentry); health-check endpoint. |
 | Notifications | Email or chat notification on submit, approve and reject, delivered asynchronously (for example Celery). |
 | Deployment | Docker image, managed PostgreSQL, a CD pipeline with staging, secrets from a secret manager. |

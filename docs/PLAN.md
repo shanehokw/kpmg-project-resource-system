@@ -66,6 +66,19 @@ DRAFT ──submit──▶ SUBMITTED ──approve──▶ APPROVED (locked)
 | approve | Current PM of the project | Status SUBMITTED |
 | reject | Current PM of the project | Status SUBMITTED; reason not empty |
 
+Allowed transitions are a Python constant in `timesheets/services.py`, not a database table. Every transition function checks it before changing `status`; a transition not in the table raises `InvalidTransition` (`409`).
+
+```python
+ALLOWED_TRANSITIONS = {
+    Status.DRAFT:     {Status.SUBMITTED},
+    Status.SUBMITTED: {Status.APPROVED, Status.REJECTED},
+    Status.REJECTED:  {Status.SUBMITTED},
+    Status.APPROVED:  set(),
+}
+```
+
+Who may make each transition and its preconditions (table above) stay in the service functions. No state-machine library is used.
+
 Decisions lock the row (`select_for_update`) so two concurrent decisions cannot both succeed; the second gets `409`.
 
 ---
@@ -262,15 +275,6 @@ GitHub Actions on pull requests to `main`, `dev` and `release/*`:
 | `dev` | Integration branch, cut from `main` after this plan commit |
 | `feature/*` | One per vertical slice, merged into `dev` by PR |
 | `release/0.x.0` | Cut from `dev` at a milestone; fixes and README updates only; merged into `main` by PR, then back into `dev`; kept as a record |
-
-Merge commits, not squash. Private GitHub repository.
-
-| Release | Contents |
-|---|---|
-| `release/0.1.0` | Models, parser, services, scoping, audit, template UI, seed data |
-| `release/0.2.0` | API, error handler, tests, CI |
-| `release/1.0.0` | Tier 2 items reached, README, architecture diagram |
-
 ---
 
 ## 12. Build order and tiers
@@ -311,8 +315,8 @@ Any Tier 2 item not reached moves to the README's "Not built" list with its desi
 
 | Brief checklist item | Covered by |
 |---|---|
-| Repository access granted | Private GitHub repository; invite reviewers |
-| README instructions tested | Fresh-clone run-through before `release/1.0.0` |
+| Repository access granted | GitHub repository; invite reviewers |
+| README instructions tested | Fresh-clone run-through before the final release |
 | Application demonstrable with sample data | `seed_demo` |
 | Tests run using the documented command | `pytest` documented in README |
 | CI configuration included | `.github/workflows/ci.yml` |
