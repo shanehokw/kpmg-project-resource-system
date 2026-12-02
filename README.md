@@ -20,8 +20,8 @@ Any PostgreSQL 17 server works in place of Docker; point the `POSTGRES_*` settin
 ### Setup
 
 ```bash
-git clone <repository-url>
-cd <repository-folder>
+git clone https://github.com/shanehokw/kpmg-project-resource-system.git
+cd kpmg-project-resource-system
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt
@@ -34,6 +34,7 @@ Then edit `.env`:
 - `DJANGO_SECRET_KEY`: any long random string. One way to make one:
   `python -c "import secrets; print(secrets.token_urlsafe(50))"`
 - `POSTGRES_PASSWORD`: any password for your local database.
+- `POSTGRES_PORT`: change it from `5432` if another PostgreSQL already uses that port, such as `5433`. Docker publishes the database on this port.
 
 All settings are read from environment variables; `.env` is only a convenience for local development and is ignored by git.
 
@@ -51,11 +52,11 @@ All settings are read from environment variables; `.env` is only a convenience f
 PostgreSQL is the only supported database.
 
 ```bash
-docker compose up -d db
+docker compose up -d --wait db
 python manage.py migrate
 ```
 
-`docker compose` reads the same `.env` file, so Django and the container share one set of credentials. Data persists in the `postgres-data` volume; `docker compose down -v` deletes it.
+`--wait` returns once the database accepts connections, so `migrate` does not fail on a database that is still starting. `docker compose` reads the same `.env` file, so Django and the container share one set of credentials. Data persists in the `postgres-data` volume; `docker compose down -v` deletes it.
 
 ### Sample data
 
