@@ -22,8 +22,14 @@ MESSAGE_PROJECT_NOT_FOUND = "Project not found."
 MESSAGE_ASSIGNMENT_NOT_FOUND = "Assignment not found."
 
 
-def list_visible_projects(*, user: User) -> ProjectQuerySet:
-    return Project.objects.visible_to(user).select_related("manager")
+def list_visible_projects(
+    *, user: User, is_active: bool | None = None
+) -> ProjectQuerySet:
+    """Projects the user may see, by code; optionally only active or inactive."""
+    projects = Project.objects.visible_to(user).select_related("manager")
+    if is_active is not None:
+        projects = projects.filter(is_active=is_active)
+    return projects
 
 
 def get_project_for_user(*, user: User, project_id: int) -> Project:

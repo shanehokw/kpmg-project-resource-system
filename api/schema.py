@@ -9,7 +9,7 @@ from drf_spectacular.utils import OpenApiParameter, OpenApiResponse
 from rest_framework import serializers
 
 from api.pagination import MAX_PAGE_SIZE, PAGE_SIZE
-from api.serializers import TimesheetSerializer
+from api.serializers import ProjectSerializer, TimesheetSerializer
 from core.exceptions import ErrorCode
 
 
@@ -31,11 +31,18 @@ class ErrorSerializer(serializers.Serializer):
     error = ErrorDetailSerializer()
 
 
-class PaginatedTimesheetSerializer(serializers.Serializer):
+class PageSerializer(serializers.Serializer):
     count = serializers.IntegerField()
     next = serializers.URLField(allow_null=True)
     previous = serializers.URLField(allow_null=True)
+
+
+class PaginatedTimesheetSerializer(PageSerializer):
     results = TimesheetSerializer(many=True)
+
+
+class PaginatedProjectSerializer(PageSerializer):
+    results = ProjectSerializer(many=True)
 
 
 def _error(description: str) -> OpenApiResponse:
