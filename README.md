@@ -97,7 +97,7 @@ python manage.py runserver
 | Consultant | My timesheets | Assigned projects and own timesheets; weekly grid (Monday to Sunday, durations such as `8h` or `4h30m`, live total); timesheet detail with status history; submit, resubmit, delete a draft |
 | Project Manager | Approvals | Submitted timesheets on own projects, oldest first; approve, or reject with a reason; own projects with assignments and timesheets filtered by status and week; assign a consultant or set an assignment's end date |
 | Administrator | Projects | Every project; create and edit projects, set the Project Manager, deactivate; assignments as for a Project Manager; users: create, edit name, email and role, set a password, deactivate and reactivate |
-| Everyone | | Log in, log out, change password |
+| Everyone | | Log in, log out, change password, generate an API token |
 
 A superuser always has the Administrator role.
 
@@ -107,17 +107,15 @@ JSON API at `/api/v1/` for external systems and automation. It calls the same se
 
 ### Authentication
 
-Send a DRF token in the `Authorization` header. Until the self-service token page exists, create one on the command line (the token table needs `python manage.py migrate` first):
-
-```bash
-python manage.py drf_create_token consultant.chen
-```
+Send a DRF token in the `Authorization` header. Each user generates their own on the **API token** page (user menu, `/accounts/api-token/`). The key is shown once; regenerating it replaces the old one at once and records an `api_token.regenerated` audit event.
 
 ```bash
 curl -H "Authorization: Token <key>" http://localhost:8000/api/v1/me/projects/
 ```
 
 A signed-in browser session also works, which makes the browsable API usable at the same URLs.
+
+A Postman collection with every endpoint and the common errors is in [docs/postman/](docs/postman/timesheets-api.postman_collection.json). Import it, paste a token per role into the collection variables and run the Consultant folder first.
 
 ### Endpoints
 
@@ -175,7 +173,7 @@ Every error has the same body:
 pytest
 ```
 
-Tests run against PostgreSQL. pytest-django creates and drops its own test database, so the database user needs permission to create databases; the Docker Compose user has it. 168 tests run in a few seconds.
+Tests run against PostgreSQL. pytest-django creates and drops its own test database, so the database user needs permission to create databases; the Docker Compose user has it. 174 tests run in a few seconds.
 
 | Plan test ([PLAN.md](docs/PLAN.md) section 9) | Where |
 |---|---|
@@ -187,7 +185,7 @@ Tests run against PostgreSQL. pytest-django creates and drops its own test datab
 | 6. UI: a consultant opening another consultant's timesheet gets 404 | `timesheets/tests/test_views.py` |
 | 7. Duration parsing: valid input, bare numbers, garbage, over 24 hours | `timesheets/tests/test_durations.py` |
 
-Other tests cover role scoping, project and assignment rules, user management, the seed command, the audit log and settings parsing.
+Other tests cover role scoping, project and assignment rules, user management, the API token page, the seed command, the audit log and settings parsing.
 
 ### Continuous integration
 

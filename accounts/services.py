@@ -1,7 +1,8 @@
 """Writes and rules for users (ADR 0001).
 
 Administrators create, edit, deactivate and reactivate users and set their
-passwords. Like every service, each function checks the actor's rights, runs
+passwords. Every user regenerates their own API token (ADR 0003). Like every
+service, each function checks the actor's rights, runs
 in one transaction and records an audit event (ADR 0005). Audit data never
 holds a password.
 """
@@ -47,6 +48,7 @@ MESSAGE_MANAGES_ACTIVE_PROJECTS = (
 )
 MESSAGE_ALREADY_INACTIVE = "This user is already inactive."
 MESSAGE_ALREADY_ACTIVE = "This user is already active."
+MESSAGE_INACTIVE_TOKEN = "An inactive user cannot have an API token."
 
 
 def _require_creator(actor: User | None, channel: AuditChannel) -> None:
@@ -284,3 +286,26 @@ def reactivate_user(*, actor: User, user: User, channel: AuditChannel) -> User:
         data={"is_active": [False, True]},
     )
     return user
+
+
+@transaction.atomic
+def regenerate_api_token(*, actor: User, channel: AuditChannel) -> str:
+    """Replace the actor's API token with a new one and return its key.
+
+    Each user has at most one token (ADR 0003), so the old key stops working
+    at once. The audit event records whether a token was replaced, never a key.
+    """
+    user = _lock_user(actor)
+    if not user.is_active:
+        raise NotAllowed(MESSAGE_INACTIVE_TOKEN)
+    tokens_deleted, _ = Token.objects.filter(user=user).delete()
+    token = Token.objects.create(user=user)
+    record_event(
+        actor=user,
+        event_type=AuditEventType.API_TOKEN_REGENERATED,
+        entity_type=AuditEntityType.USER,
+        entity_id=user.pk,
+        channel=channel,
+        data={"replaced_existing": bool(tokens_deleted)},
+    )
+    return token.key

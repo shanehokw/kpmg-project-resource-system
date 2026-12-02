@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}API token{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-8 col-lg-7">
+    <h1 class="h4 mb-3">API token</h1>
+    <div class="card card-body shadow-sm">
+      <p>
+        Integrations call <code>/api/v1/</code> with this token in the header
+        <code>Authorization: Token &lt;key&gt;</code>. The API applies the same
+        role and project rules as this site.
+      </p>
+      {% if new_key %}
+        <div class="alert alert-warning" role="alert">
+          Copy the key now. It is not shown again; if you lose it, generate a new one.
+        </div>
+        <label for="api-key" class="form-label">Your new key</label>
+        <input id="api-key" type="text" class="form-control font-monospace mb-3"
+               value="{{ new_key }}" readonly onfocus="this.select()">
+      {% elif created_at %}
+        <p class="mb-3">You have a token, created {{ created_at|date:"j M Y, H:i" }}.</p>
+      {% else %}
+        <p class="mb-3">You have no token yet.</p>
+      {% endif %}
+      <form method="post">
+        {% csrf_token %}
+        {% if created_at %}
+          <p class="text-body-secondary small">
+            Regenerating replaces your token: the old key stops working at once.
+          </p>
+          <button type="submit" class="btn btn-outline-danger">Regenerate token</button>
+        {% else %}
+          <button type="submit" class="btn btn-primary">Generate token</button>
+        {% endif %}
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

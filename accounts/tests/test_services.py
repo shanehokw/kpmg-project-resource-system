@@ -6,6 +6,7 @@ from accounts.services import (
     create_user,
     deactivate_user,
     reactivate_user,
+    regenerate_api_token,
     set_user_password,
     update_user,
 )
@@ -224,3 +225,37 @@ def test_reactivate_then_reactivate_again_raises(administrator, consultant):
 
     with pytest.raises(InvalidTransition):
         reactivate_user(actor=administrator, user=consultant, channel=CHANNEL)
+
+
+@pytest.mark.django_db
+def test_regenerating_token_replaces_old_key_and_audits_without_key(consultant):
+    old_key = Token.objects.create(user=consultant).key
+
+    new_key = regenerate_api_token(actor=consultant, channel=CHANNEL)
+
+    assert new_key != old_key
+    assert Token.objects.get(user=consultant).key == new_key
+    event = AuditEvent.objects.get(event_type=AuditEventType.API_TOKEN_REGENERATED)
+    assert event.actor == consultant
+    assert event.entity_id == str(consultant.pk)
+    assert event.data == {"replaced_existing": True}
+    assert new_key not in str(event.data)
+
+
+@pytest.mark.django_db
+def test_first_token_records_no_replacement(manager):
+    regenerate_api_token(actor=manager, channel=CHANNEL)
+
+    event = AuditEvent.objects.get(event_type=AuditEventType.API_TOKEN_REGENERATED)
+    assert event.data == {"replaced_existing": False}
+
+
+@pytest.mark.django_db
+def test_inactive_user_cannot_get_token(consultant):
+    consultant.is_active = False
+    consultant.save()
+
+    with pytest.raises(NotAllowed):
+        regenerate_api_token(actor=consultant, channel=CHANNEL)
+
+    assert not Token.objects.filter(user=consultant).exists()

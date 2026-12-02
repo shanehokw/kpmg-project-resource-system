@@ -103,3 +103,43 @@ def test_deactivating_manager_of_active_project_shows_message(
     manager.refresh_from_db()
     assert manager.is_active
     assert project.code in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_api_token_page_shows_new_key_once_and_it_authenticates(client, consultant):
+    client.force_login(consultant)
+
+    response = client.post(reverse("api_token"))
+
+    key = Token.objects.get(user=consultant).key
+    assert response.status_code == HTTPStatus.OK
+    assert key in response.content.decode()
+    assert "no-store" in response["Cache-Control"]
+    page = client.get(reverse("api_token"))
+    assert key not in page.content.decode()
+    api_response = client.get(
+        reverse("api:my_projects"), HTTP_AUTHORIZATION=f"Token {key}"
+    )
+    assert api_response.status_code == HTTPStatus.OK
+
+
+@pytest.mark.django_db
+def test_regenerated_token_stops_old_key(client, manager):
+    old_key = Token.objects.create(user=manager).key
+    client.force_login(manager)
+
+    client.post(reverse("api_token"))
+
+    client.logout()
+    response = client.get(
+        reverse("api:my_projects"), HTTP_AUTHORIZATION=f"Token {old_key}"
+    )
+    assert response.status_code == HTTPStatus.UNAUTHORIZED
+
+
+@pytest.mark.django_db
+def test_api_token_page_needs_sign_in(client):
+    response = client.get(reverse("api_token"))
+
+    assert response.status_code == HTTPStatus.FOUND
+    assert reverse("login") in response["Location"]
