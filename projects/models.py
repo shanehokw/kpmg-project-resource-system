@@ -6,6 +6,35 @@ PROJECT_NAME_MAX_LENGTH = 200
 CLIENT_NAME_MAX_LENGTH = 200
 
 
+class ProjectQuerySet(models.QuerySet):
+    def visible_to(self, user) -> "ProjectQuerySet":
+        """Projects the user may see (ADR 0006).
+
+        Administrators see all projects, a Project Manager sees the projects
+        they manage, and a Consultant sees projects they have ever been
+        assigned to, so history stays visible after an assignment ends.
+        """
+        if not user.is_active:
+            return self.none()
+        if user.is_administrator:
+            return self.all()
+        if user.is_project_manager:
+            return self.filter(manager=user)
+        return self.filter(assignments__consultant=user).distinct()
+
+
+class ProjectAssignmentQuerySet(models.QuerySet):
+    def visible_to(self, user) -> "ProjectAssignmentQuerySet":
+        """Assignments the user may see, by the same rule as their projects."""
+        if not user.is_active:
+            return self.none()
+        if user.is_administrator:
+            return self.all()
+        if user.is_project_manager:
+            return self.filter(project__manager=user)
+        return self.filter(consultant=user)
+
+
 class Project(models.Model):
     """A piece of client work with one Project Manager (CONTEXT.md, Project).
 
@@ -26,6 +55,8 @@ class Project(models.Model):
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = ProjectQuerySet.as_manager()
 
     class Meta:
         ordering = ["code"]
@@ -60,6 +91,8 @@ class ProjectAssignment(models.Model):
         related_name="+",
     )
     created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = ProjectAssignmentQuerySet.as_manager()
 
     class Meta:
         ordering = ["project__code", "consultant__username"]
