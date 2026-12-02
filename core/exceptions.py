@@ -21,6 +21,7 @@ class ErrorCode(StrEnum):
     RULE_VIOLATION = "rule_violation"
     INVALID_DURATION = "invalid_duration"
     INVALID_TRANSITION = "invalid_transition"
+    DUPLICATE_USERNAME = "duplicate_username"
     DUPLICATE_PROJECT_CODE = "duplicate_project_code"
     DUPLICATE_ASSIGNMENT = "duplicate_assignment"
     DUPLICATE_TIMESHEET = "duplicate_timesheet"
