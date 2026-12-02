@@ -7,7 +7,7 @@ import pytest
 from django.urls import reverse
 
 from audit.models import AuditChannel, AuditEvent, AuditEventType
-from timesheets.forms import DURATION_TEXT_MAX_LENGTH
+from timesheets.durations import DURATION_TEXT_MAX_LENGTH
 from timesheets.models import Timesheet, TimesheetStatus
 from timesheets.services import EntryInput, create_timesheet, submit_timesheet
 

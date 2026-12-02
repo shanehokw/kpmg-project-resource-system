@@ -1,0 +1,134 @@
+"""Integration API views (docs/PLAN.md section 7).
+
+Each view checks the caller's role, parses input with a serializer, calls the
+same selectors and services as the template UI with channel API, and returns
+JSON. Domain errors become the error body in `api.exceptions`.
+"""
+
+from django.contrib.auth.decorators import login_not_required
+from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from api.pagination import StandardPagination
+from api.permissions import (
+    IsConsultant,
+    IsProjectManager,
+    IsProjectManagerOrAdministrator,
+)
+from api.serializers import (
+    ProjectSerializer,
+    RejectionSerializer,
+    TimesheetCreateSerializer,
+    TimesheetFilterSerializer,
+    TimesheetSerializer,
+)
+from audit.models import AuditChannel
+from projects.selectors import get_project_for_user, list_assigned_projects
+from timesheets import services
+from timesheets.models import Timesheet
+from timesheets.selectors import get_timesheet_for_user, list_project_timesheets
+
+CHANNEL = AuditChannel.API
+
+
+class ApiView(APIView):
+    """Base view: the site's login redirect does not apply to the API.
+
+    LoginRequiredMiddleware would send anonymous API callers to the login
+    page; DRF's own authentication answers 401 instead.
+    """
+
+    @classmethod
+    def as_view(cls, **initkwargs):
+        return login_not_required(super().as_view(**initkwargs))
+
+
+def _serialize_timesheet(request, timesheet: Timesheet) -> dict:
+    """Read the timesheet again with its totals, as the caller sees it."""
+    timesheet = get_timesheet_for_user(user=request.user, timesheet_id=timesheet.pk)
+    return TimesheetSerializer(timesheet).data
+
+
+class MyProjectsView(ApiView):
+    """GET /me/projects/: the consultant's active, current or upcoming projects."""
+
+    permission_classes = [IsConsultant]
+
+    def get(self, request):
+        projects = list_assigned_projects(consultant=request.user)
+        return Response(ProjectSerializer(projects, many=True).data)
+
+
+class TimesheetCreateView(ApiView):
+    """POST /timesheets/: create the caller's timesheet; submits by default."""
+
+    permission_classes = [IsConsultant]
+
+    def post(self, request):
+        serializer = TimesheetCreateSerializer(data=request.data, user=request.user)
+        serializer.is_valid(raise_exception=True)
+        timesheet = services.create_timesheet(
+            actor=request.user,
+            project=serializer.validated_data["project_id"],
+            week_start=serializer.validated_data["week_start"],
+            entries=serializer.list_entries(),
+            submit=serializer.validated_data["submit"],
+            channel=CHANNEL,
+        )
+        return Response(
+            _serialize_timesheet(request, timesheet), status=status.HTTP_201_CREATED
+        )
+
+
+class ProjectTimesheetsView(ApiView):
+    """GET /projects/{id}/timesheets/?status=&week_start=: paginated."""
+
+    permission_classes = [IsProjectManagerOrAdministrator]
+
+    def get(self, request, project_id: int):
+        project = get_project_for_user(user=request.user, project_id=project_id)
+        filters = TimesheetFilterSerializer(data=request.query_params)
+        filters.is_valid(raise_exception=True)
+        timesheets = list_project_timesheets(
+            user=request.user,
+            project=project,
+            status=filters.validated_data.get("status"),
+            week_start=filters.validated_data.get("week_start"),
+        )
+        paginator = StandardPagination()
+        page = paginator.paginate_queryset(timesheets, request, view=self)
+        return paginator.get_paginated_response(
+            TimesheetSerializer(page, many=True).data
+        )
+
+
+class TimesheetApproveView(ApiView):
+    """POST /timesheets/{id}/approve/: the project's PM approves a SUBMITTED one."""
+
+    permission_classes = [IsProjectManager]
+
+    def post(self, request, timesheet_id: int):
+        timesheet = get_timesheet_for_user(user=request.user, timesheet_id=timesheet_id)
+        timesheet = services.approve_timesheet(
+            actor=request.user, timesheet=timesheet, channel=CHANNEL
+        )
+        return Response(_serialize_timesheet(request, timesheet))
+
+
+class TimesheetRejectView(ApiView):
+    """POST /timesheets/{id}/reject/: reject a SUBMITTED timesheet with a reason."""
+
+    permission_classes = [IsProjectManager]
+
+    def post(self, request, timesheet_id: int):
+        timesheet = get_timesheet_for_user(user=request.user, timesheet_id=timesheet_id)
+        serializer = RejectionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        timesheet = services.reject_timesheet(
+            actor=request.user,
+            timesheet=timesheet,
+            reason=serializer.validated_data["reason"],
+            channel=CHANNEL,
+        )
+        return Response(_serialize_timesheet(request, timesheet))

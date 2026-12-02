@@ -9,6 +9,7 @@ from core.exceptions import DomainError
 from core.views import add_error_to_form
 from projects.models import ProjectQuerySet
 from timesheets.durations import (
+    DURATION_TEXT_MAX_LENGTH,
     FORMAT_HINT,
     InvalidDurationError,
     format_duration,
@@ -19,9 +20,6 @@ from timesheets.models import ENTRY_NOTE_MAX_LENGTH, TimesheetEntry, TimesheetSt
 from timesheets.services import EntryInput
 from timesheets.weeks import get_current_week_start, get_week_start, list_week_days
 
-# Long enough for any sensible Duration ("1d 7h 59m"), short enough that the
-# parser never sees very long input.
-DURATION_TEXT_MAX_LENGTH = 32
 DURATION_FIELD_PREFIX = "duration_"
 NOTE_FIELD_PREFIX = "note_"
 MESSAGE_TOO_LONG = "Use at most {max_length} characters."
