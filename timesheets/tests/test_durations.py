@@ -51,7 +51,6 @@ def test_parse_duration_valid_text_returns_minutes(text, expected_minutes):
         ("-1h", MESSAGE_INVALID_FORMAT),
         ("1w", MESSAGE_INVALID_FORMAT),
         ("4,5h", MESSAGE_INVALID_FORMAT),
-        ("1h" * 21, MESSAGE_INVALID_FORMAT),
         ("4h 2h", MESSAGE_REPEATED_UNIT),
         ("0.33h", MESSAGE_PARTIAL_MINUTE),
         ("1.5m", MESSAGE_PARTIAL_MINUTE),

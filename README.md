@@ -132,6 +132,7 @@ The `api` app holds serializers, API views, permission classes and the exception
 - Functions and methods are named `verb_noun` wherever possible: `submit_timesheet`, `parse_duration`, `record_event`, `list_pending_timesheets`, `format_duration`.
 - Services take keyword-only arguments, actor first: `submit_timesheet(*, actor, timesheet, channel)`. They raise domain exceptions and never return HTTP responses.
 - Booleans read as a question: `is_active`, `has_pending_timesheets`, `can_approve`.
+- A leading underscore marks a module-private helper that other modules must not import, such as the regular-expression pieces in `timesheets/durations.py`. Everything without one is part of the module's interface.
 - No magic strings or numbers. A fixed set of values is an enum (`TimesheetStatus.SUBMITTED`, `AuditEventType.TIMESHEET_APPROVED`, `ErrorCode.DUPLICATE_TIMESHEET`); any other repeated or meaningful literal is a module-level `UPPER_SNAKE_CASE` constant (`MINUTES_PER_WORKDAY = 480`, `MAX_MINUTES_PER_DAY = 1440`). Constants live in the module that owns the concept; shared ones in that app's `constants.py`.
 - URL names are namespaced: `timesheets:detail`.
 - Audit event types are `entity.past_tense_verb`: `timesheet.approved`.

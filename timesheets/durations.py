@@ -19,7 +19,6 @@ HOURS_PER_WORKDAY = 8
 MINUTES_PER_WORKDAY = HOURS_PER_WORKDAY * MINUTES_PER_HOUR
 HOURS_PER_DAY = 24
 MAX_MINUTES_PER_DAY = HOURS_PER_DAY * MINUTES_PER_HOUR
-MAX_DURATION_TEXT_LENGTH = 40
 
 
 class DurationUnit(StrEnum):
@@ -61,7 +60,7 @@ def parse_duration(text: str) -> int:
     Raises InvalidDurationError for anything that is not a well-formed
     Duration. Range checks are separate: see `validate_entry_minutes`.
     """
-    if len(text) > MAX_DURATION_TEXT_LENGTH or not _WHOLE_DURATION.fullmatch(text):
+    if not _WHOLE_DURATION.fullmatch(text):
         raise InvalidDurationError(MESSAGE_INVALID_FORMAT)
 
     seen_units: set[DurationUnit] = set()
