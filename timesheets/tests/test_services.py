@@ -18,6 +18,7 @@ from timesheets.services import (
     EntryInput,
     approve_timesheet,
     create_timesheet,
+    delete_timesheet,
     reject_timesheet,
     submit_timesheet,
     update_timesheet,
@@ -279,3 +280,11 @@ def test_create_duplicate_week_raises_conflict_with_existing_id(
         "existing_id": submitted_timesheet.pk,
         "status": TimesheetStatus.SUBMITTED,
     }
+
+
+@pytest.mark.django_db
+def test_delete_submitted_timesheet_raises(consultant, submitted_timesheet):
+    with pytest.raises(InvalidTransition):
+        delete_timesheet(
+            actor=consultant, timesheet=submitted_timesheet, channel=CHANNEL
+        )

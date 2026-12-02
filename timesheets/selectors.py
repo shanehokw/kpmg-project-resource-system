@@ -6,6 +6,8 @@ user's scope is reported as not found (ADR 0006).
 
 import datetime
 
+from django.db.models import Sum
+
 from accounts.models import User
 from core.exceptions import NotFound
 from projects.models import Project
@@ -15,10 +17,14 @@ MESSAGE_TIMESHEET_NOT_FOUND = "Timesheet not found."
 
 
 def list_visible_timesheets(*, user: User) -> TimesheetQuerySet:
+    """Timesheets the user may see, each with `total_minutes` across its entries."""
     return (
         Timesheet.objects.visible_to(user)
-        .select_related("consultant", "project", "decided_by")
+        .select_related("consultant", "project", "project__manager", "decided_by")
         .prefetch_related("entries")
+        .annotate(total_minutes=Sum("entries__duration_minutes"))
+        # Meta.ordering does not apply to aggregate queries, so order explicitly.
+        .order_by("-week_start", "project__code", "pk")
     )
 
 
@@ -63,3 +69,14 @@ def list_consultant_timesheets(
     if status:
         timesheets = timesheets.filter(status=status)
     return timesheets
+
+
+def find_timesheet_for_week(
+    *, consultant: User, project: Project, week_start: datetime.date
+) -> Timesheet | None:
+    """The consultant's timesheet for one project and week, if it exists."""
+    return (
+        list_visible_timesheets(user=consultant)
+        .filter(consultant=consultant, project=project, week_start=week_start)
+        .first()
+    )

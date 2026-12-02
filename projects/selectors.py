@@ -11,9 +11,15 @@ from django.utils import timezone
 
 from accounts.models import User
 from core.exceptions import NotFound
-from projects.models import Project, ProjectAssignment, ProjectQuerySet
+from projects.models import (
+    Project,
+    ProjectAssignment,
+    ProjectAssignmentQuerySet,
+    ProjectQuerySet,
+)
 
 MESSAGE_PROJECT_NOT_FOUND = "Project not found."
+MESSAGE_ASSIGNMENT_NOT_FOUND = "Assignment not found."
 
 
 def list_visible_projects(*, user: User) -> ProjectQuerySet:
@@ -46,3 +52,27 @@ def list_assigned_projects(
         .select_related("manager")
         .distinct()
     )
+
+
+def list_project_assignments(
+    *, user: User, project: Project
+) -> ProjectAssignmentQuerySet:
+    """Assignments on one project that the user may see, by consultant."""
+    return (
+        ProjectAssignment.objects.visible_to(user)
+        .filter(project=project)
+        .select_related("consultant", "assigned_by")
+        .order_by("consultant__first_name", "consultant__username")
+    )
+
+
+def get_assignment_for_user(*, user: User, assignment_id: int) -> ProjectAssignment:
+    """Return the assignment if the user may see it; raise NotFound otherwise."""
+    try:
+        return (
+            ProjectAssignment.objects.visible_to(user)
+            .select_related("project", "consultant")
+            .get(pk=assignment_id)
+        )
+    except ProjectAssignment.DoesNotExist as error:
+        raise NotFound(MESSAGE_ASSIGNMENT_NOT_FOUND) from error

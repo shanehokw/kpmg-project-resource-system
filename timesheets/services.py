@@ -72,6 +72,7 @@ MESSAGE_REASON_REQUIRED = "Give a reason for the rejection."
 ACTION_SUBMITTED = "submitted"
 ACTION_APPROVED = "approved"
 ACTION_REJECTED = "rejected"
+ACTION_DELETED = "deleted"
 
 
 @dataclass(frozen=True)
@@ -83,6 +84,37 @@ class EntryInput:
     note: str = ""
 
 
+# Rights, also used by views to decide which actions to show
+
+
+def is_timesheet_owner(user: User, timesheet: Timesheet) -> bool:
+    return user.is_active and timesheet.consultant_id == user.pk
+
+
+def can_edit_timesheet(user: User, timesheet: Timesheet) -> bool:
+    """The owner can edit, submit or resubmit a DRAFT or REJECTED timesheet."""
+    return is_timesheet_owner(user, timesheet) and timesheet.status in (
+        EDITABLE_STATUSES
+    )
+
+
+def can_delete_timesheet(user: User, timesheet: Timesheet) -> bool:
+    """The owner can delete a DRAFT timesheet, the only delete allowed (A16)."""
+    return (
+        is_timesheet_owner(user, timesheet)
+        and timesheet.status == TimesheetStatus.DRAFT
+    )
+
+
+def can_decide_timesheet(user: User, timesheet: Timesheet) -> bool:
+    """The project's current PM can approve or reject a SUBMITTED timesheet."""
+    return (
+        user.is_active
+        and timesheet.project.manager_id == user.pk
+        and timesheet.status == TimesheetStatus.SUBMITTED
+    )
+
+
 # Checks
 
 
@@ -92,7 +124,7 @@ def _require_consultant(actor: User) -> None:
 
 
 def _require_owner(actor: User, timesheet: Timesheet) -> None:
-    if not actor.is_active or timesheet.consultant_id != actor.pk:
+    if not is_timesheet_owner(actor, timesheet):
         raise NotAllowed(MESSAGE_OWNER_ONLY)
 
 
@@ -131,6 +163,9 @@ def _validate_entries(
 ) -> None:
     """Apply business rules 1-3, 5, 6 and 7 to a set of entries.
 
+    Errors about one day carry `details={"date": ...}`, so the UI can show
+    them on that day's row and an API client can tell which day failed.
+
     `timesheet` is the one being edited, whose current entries are left out of
     the daily total because they are about to be replaced.
     """
@@ -142,7 +177,9 @@ def _validate_entries(
     ]
     if repeated_dates:
         raise RuleViolation(
-            MESSAGE_DUPLICATE_DATE.format(date=repeated_dates[0]), field=FIELD_ENTRIES
+            MESSAGE_DUPLICATE_DATE.format(date=repeated_dates[0]),
+            field=FIELD_ENTRIES,
+            details={"date": repeated_dates[0].isoformat()},
         )
 
     week_days = set(list_week_days(week_start))
@@ -157,6 +194,7 @@ def _validate_entries(
                     date=entry.date, week_start=week_start
                 ),
                 field=FIELD_ENTRIES,
+                details={"date": entry.date.isoformat()},
             )
         if entry.date < project.start_date or (
             project.end_date and entry.date > project.end_date
@@ -164,10 +202,13 @@ def _validate_entries(
             raise RuleViolation(
                 MESSAGE_DATE_OUTSIDE_PROJECT.format(date=entry.date),
                 field=FIELD_ENTRIES,
+                details={"date": entry.date.isoformat()},
             )
         if not _assignment_covers(assignment, entry.date):
             raise RuleViolation(
-                MESSAGE_NOT_ASSIGNED.format(date=entry.date), field=FIELD_ENTRIES
+                MESSAGE_NOT_ASSIGNED.format(date=entry.date),
+                field=FIELD_ENTRIES,
+                details={"date": entry.date.isoformat()},
             )
 
     _validate_daily_totals(consultant=consultant, entries=entries, timesheet=timesheet)
@@ -450,3 +491,37 @@ def reject_timesheet(
         data={"reason": reason},
     )
     return timesheet
+
+
+@transaction.atomic
+def delete_timesheet(
+    *, actor: User, timesheet: Timesheet, channel: AuditChannel
+) -> None:
+    """Delete the actor's DRAFT timesheet and its entries (A16).
+
+    The audit event keeps the timesheet's ID, project and week after the row
+    is gone.
+    """
+    _require_owner(actor, timesheet)
+    timesheet = _lock_timesheet(timesheet)
+    if timesheet.status != TimesheetStatus.DRAFT:
+        raise InvalidTransition(
+            MESSAGE_TRANSITION.format(
+                status=timesheet.get_status_display().lower(), action=ACTION_DELETED
+            ),
+            details={"status": timesheet.status},
+        )
+
+    record_event(
+        actor=actor,
+        event_type=AuditEventType.TIMESHEET_DELETED,
+        entity_type=AuditEntityType.TIMESHEET,
+        entity_id=timesheet.pk,
+        channel=channel,
+        data={
+            "project": timesheet.project_id,
+            "week_start": timesheet.week_start,
+            **_summarise_entries(_list_current_entries(timesheet)),
+        },
+    )
+    timesheet.delete()
