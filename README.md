@@ -64,7 +64,17 @@ python manage.py runserver
 
 | URL | What it is |
 |---|---|
+| http://localhost:8000/ | The application. Signs you in, then opens your role's home page. |
 | http://localhost:8000/django-admin/ | Read-only Django admin, superusers only (ADR 0008) |
+
+### Pages by role
+
+| Role | Home page | Pages |
+|---|---|---|
+| Consultant | My timesheets | Assigned projects and own timesheets; weekly grid (Monday to Sunday, durations such as `8h` or `4h30m`, live total); timesheet detail with status history; submit, resubmit, delete a draft |
+| Project Manager | Approvals | Submitted timesheets on own projects, oldest first; approve, or reject with a reason; own projects with assignments and timesheets filtered by status and week; assign a consultant or set an assignment's end date |
+| Administrator | Projects | Every project; create and edit projects, set the Project Manager, deactivate; assignments as for a Project Manager |
+| Everyone | | Log in, log out, change password |
 
 A superuser always has the Administrator role. Demo accounts for every role come with the seed command (added in a later step).
 

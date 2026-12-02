@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% load form_tags %}
+{% block title %}{{ project.code }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+  <div>
+    <div class="font-monospace small text-body-secondary">{{ project.code }}</div>
+    <h1 class="h3 mb-1">{{ project.name }}</h1>
+    <p class="text-body-secondary mb-0">
+      {{ project.client }} · PM {{ project.manager.get_full_name|default:project.manager.username }}
+      · {{ project.start_date|date:"j M Y" }} – {{ project.end_date|date:"j M Y"|default:"open" }}
+      {% if not project.is_active %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}
+    </p>
+  </div>
+  {% if can_edit_project %}<a class="btn btn-outline-primary" href="{% url 'projects:edit' project.pk %}">Edit project</a>{% endif %}
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card shadow-sm">
+      <div class="card-header">Assignments</div>
+      <ul class="list-group list-group-flush">
+        {% for assignment in assignments %}
+          <li class="list-group-item">
+            <div class="d-flex justify-content-between">
+              <strong>{{ assignment.consultant.get_full_name|default:assignment.consultant.username }}</strong>
+              {% if assignment.end_date and assignment.end_date < today %}
+                <span class="badge text-bg-secondary">Ended</span>
+              {% endif %}
+            </div>
+            <div class="small text-body-secondary">
+              {{ assignment.start_date|date:"j M Y" }} – {{ assignment.end_date|date:"j M Y"|default:"open" }}
+            </div>
+            {% if can_manage %}
+              <form method="post" action="{% url 'projects:end_assignment' assignment.pk %}" class="d-flex gap-2 mt-2">
+                {% csrf_token %}
+                <label class="visually-hidden" for="end-{{ assignment.pk }}">End date</label>
+                <input type="date" name="end_date" id="end-{{ assignment.pk }}" required
+                       class="form-control form-control-sm" value="{% if assignment.end_date %}{{ assignment.end_date|date:'Y-m-d' }}{% else %}{{ today|date:'Y-m-d' }}{% endif %}">
+                <button type="submit" class="btn btn-sm btn-outline-secondary text-nowrap">Set end date</button>
+              </form>
+            {% endif %}
+          </li>
+        {% empty %}
+          <li class="list-group-item text-body-secondary">No consultants assigned.</li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    {% if assignment_form %}
+      <div class="card shadow-sm mt-4">
+        <div class="card-header">Assign a consultant</div>
+        <div class="card-body">
+          {% if project.is_active %}
+            <form method="post" action="{% url 'projects:add_assignment' project.pk %}">
+              {% csrf_token %}
+              {% include "includes/form.html" with form=assignment_form %}
+              <button type="submit" class="btn btn-primary">Assign</button>
+            </form>
+          {% else %}
+            <p class="text-body-secondary mb-0">This project is inactive and takes no new assignments.</p>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card shadow-sm">
+      <div class="card-header">Timesheets</div>
+      <div class="card-body">
+        <form method="get" class="row g-2 align-items-end mb-3">
+          {% for field in filter_form %}
+            <div class="col-sm">
+              <label class="form-label small" for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field|render_bootstrap_widget }}
+            </div>
+          {% endfor %}
+          <div class="col-sm-auto d-flex gap-2">
+            <button type="submit" class="btn btn-outline-primary">Filter</button>
+            <a class="btn btn-link" href="{% url 'projects:detail' project.pk %}">Clear</a>
+          </div>
+        </form>
+        {% include "timesheets/includes/timesheet_table.html" with timesheets=page.object_list show_consultant=True empty_text="No timesheets match." %}
+        {% include "includes/pagination.html" %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

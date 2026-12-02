@@ -1,0 +1,37 @@
+{% load timesheet_tags %}
+{% comment %}
+A table of timesheets. Expects `timesheets`; set `show_consultant` and
+`show_project` to add those columns, and `empty_text` for an empty list.
+{% endcomment %}
+{% if timesheets %}
+  <div class="table-responsive">
+    <table class="table table-hover align-middle bg-body">
+      <thead>
+        <tr>
+          <th>Week of</th>
+          {% if show_consultant %}<th>Consultant</th>{% endif %}
+          {% if show_project %}<th>Project</th>{% endif %}
+          <th class="text-end">Total</th>
+          <th>Status</th>
+          <th>Submitted</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for timesheet in timesheets %}
+          <tr>
+            <td class="text-nowrap">{{ timesheet.week_start|date:"j M Y" }}</td>
+            {% if show_consultant %}<td>{{ timesheet.consultant.get_full_name|default:timesheet.consultant.username }}</td>{% endif %}
+            {% if show_project %}<td><span class="font-monospace">{{ timesheet.project.code }}</span> {{ timesheet.project.name }}</td>{% endif %}
+            <td class="text-end text-nowrap">{{ timesheet.total_minutes|format_minutes }}</td>
+            <td><span class="badge {{ timesheet.status|get_status_badge_class }}">{{ timesheet.get_status_display }}</span></td>
+            <td class="text-nowrap">{{ timesheet.submitted_at|date:"j M Y"|default:"—" }}</td>
+            <td class="text-end"><a href="{% url 'timesheets:detail' timesheet.pk %}">Open</a></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% else %}
+  <p class="text-body-secondary">{{ empty_text|default:"No timesheets." }}</p>
+{% endif %}

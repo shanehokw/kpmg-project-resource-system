@@ -1,0 +1,18 @@
+{% load form_tags %}{% comment %}Renders a form's errors and fields with Bootstrap classes. Expects `form`.{% endcomment %}
+{% for error in form.non_field_errors %}
+  <div class="alert alert-danger">{{ error }}</div>
+{% endfor %}
+{% for field in form.hidden_fields %}{{ field }}{% endfor %}
+{% for field in form.visible_fields %}
+  <div class="mb-3{% if field.widget_type == 'checkbox' %} form-check{% endif %}">
+    {% if field.widget_type == 'checkbox' %}
+      {{ field|render_bootstrap_widget }}
+      <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+    {% else %}
+      <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+      {{ field|render_bootstrap_widget }}
+    {% endif %}
+    {% if field.help_text %}<div class="form-text">{{ field.help_text }}</div>{% endif %}
+    {% for error in field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+  </div>
+{% endfor %}

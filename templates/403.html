@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Not allowed{% endblock %}
+{% block content %}
+<h1 class="h4">Not allowed</h1>
+<p>Your role cannot do this.</p>
+<a class="btn btn-primary" href="{% url 'home' %}">Go to your home page</a>
+{% endblock %}

@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Not found{% endblock %}
+{% block content %}
+<h1 class="h4">Not found</h1>
+<p>This page does not exist, or you do not have access to it.</p>
+<a class="btn btn-primary" href="{% url 'home' %}">Go to your home page</a>
+{% endblock %}

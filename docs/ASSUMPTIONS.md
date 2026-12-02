@@ -28,6 +28,8 @@ Companion to [PLAN.md](PLAN.md). The README summarises this file.
 | A20 | A project's code cannot change after creation. | Codes identify projects to people and to integrations. |
 | A21 | Submitting checks every rule again, and resubmitting clears the previous rejection reason and decision from the timesheet. | An assignment may end or a project may be deactivated after a draft is saved. Earlier decisions stay in the audit log. |
 | A22 | A Consultant keeps seeing a project after their assignment ends; the list of assigned projects only shows current and upcoming assignments. | History stays visible (A14) without cluttering day-to-day lists. |
+| A23 | In the weekly grid a blank day has no entry, and a note needs a duration on the same day. Opening the grid for a project and week that already has a timesheet goes to that timesheet instead. | One timesheet per project and week (A4); a note on its own records no time. |
+| A24 | Every page needs a signed-in user, except the login page. Password reset by email is not offered; an Administrator or superuser sets passwords. | The system sends no email (L10). |
 
 ## Known limitations
 
@@ -47,6 +49,8 @@ Companion to [PLAN.md](PLAN.md). The README summarises this file.
 | L12 | Audit events are append-only in application code (`save()` and `delete()` on an existing event raise). Bulk queryset `update()` / `delete()` or raw SQL could still change them. |
 | L13 | One assignment row per consultant and project. A consultant whose assignment ended cannot be assigned to the same project again; the request returns a conflict. |
 | L14 | Changing a project's dates does not re-check timesheets that already have entries outside the new dates. |
+| L15 | The grid's live total is calculated in the browser and shows invalid values as they are typed; the server parses and checks every value again on save. A browser with JavaScript off still works, without the live total. |
+| L16 | Recording time starts from the consultant's current and upcoming assignments (A22). A timesheet for a past week on an assignment that has since ended cannot be started from the UI. |
 
 ## Production improvements
 
