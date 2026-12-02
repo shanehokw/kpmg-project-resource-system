@@ -222,9 +222,9 @@ Responses return each entry with both `minutes` (integer) and `duration` (displa
 
 ---
 
-## 8. MCP adapter (Tier 3: documented; built only if Tier 2 finishes early)
+## 8. MCP adapter (Tier 3: built)
 
-Local stdio server using the Python `mcp` SDK. Reads the user's API token from an environment variable and calls the REST API only. Role scope comes entirely from the API.
+Local stdio server in `mcp_adapter/`, using the Python `mcp` SDK (2.3.0). Reads the user's API token from an environment variable and calls the REST API only. Role scope comes entirely from the API.
 
 | Tool | API call |
 |---|---|
@@ -239,7 +239,7 @@ Local stdio server using the Python `mcp` SDK. Reads the user's API token from a
 | `approve_timesheet` | `POST /timesheets/{id}/approve/` |
 | `reject_timesheet` | `POST /timesheets/{id}/reject/` |
 
-Guardrails: approve and reject carry `destructiveHint`; one `timesheet_id` per call (no bulk); reject requires a reason; notes returned as a labelled data field (prompt-injection awareness); the MCP client's per-call approval prompt stays on; audit rows record channel `API`.
+Guardrails: approve, reject and update carry `destructiveHint`; one `timesheet_id` per call (no bulk); reject requires a reason; entry notes and rejection reasons returned inside a labelled `untrusted_text` object (prompt-injection awareness); the MCP client's per-call approval prompt stays on; audit rows record channel `API`.
 
 ---
 
@@ -306,7 +306,7 @@ Branches, commits and pull requests follow the **Development conventions** secti
 
 ### Tier 3: document only
 
-- MCP adapter (section 8).
+- MCP adapter (section 8). Built.
 - Deactivation side effects (rule 12).
 - Role-change rule (rule 11).
 
