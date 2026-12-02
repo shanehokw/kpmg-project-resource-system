@@ -30,6 +30,7 @@ account_patterns = [
 urlpatterns = [
     path("", show_home, name="home"),
     path("accounts/", include(account_patterns)),
+    path("users/", include("accounts.urls")),
     path("projects/", include("projects.urls")),
     path("timesheets/", include("timesheets.urls")),
     path("api/v1/", include("api.urls")),

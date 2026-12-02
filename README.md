@@ -96,7 +96,7 @@ python manage.py runserver
 |---|---|---|
 | Consultant | My timesheets | Assigned projects and own timesheets; weekly grid (Monday to Sunday, durations such as `8h` or `4h30m`, live total); timesheet detail with status history; submit, resubmit, delete a draft |
 | Project Manager | Approvals | Submitted timesheets on own projects, oldest first; approve, or reject with a reason; own projects with assignments and timesheets filtered by status and week; assign a consultant or set an assignment's end date |
-| Administrator | Projects | Every project; create and edit projects, set the Project Manager, deactivate; assignments as for a Project Manager |
+| Administrator | Projects | Every project; create and edit projects, set the Project Manager, deactivate; assignments as for a Project Manager; users: create, edit name, email and role, set a password, deactivate and reactivate |
 | Everyone | | Log in, log out, change password |
 
 A superuser always has the Administrator role.
@@ -185,7 +185,7 @@ Tests run against PostgreSQL. pytest-django creates and drops its own test datab
 | 6. UI: a consultant opening another consultant's timesheet gets 404 | `timesheets/tests/test_views.py` |
 | 7. Duration parsing: valid input, bare numbers, garbage, over 24 hours | `timesheets/tests/test_durations.py` |
 
-Other tests cover role scoping, project and assignment rules, user creation, the seed command, the audit log and settings parsing.
+Other tests cover role scoping, project and assignment rules, user management, the seed command, the audit log and settings parsing.
 
 ### Continuous integration
 

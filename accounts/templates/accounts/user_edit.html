@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}{{ managed_user.username }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+  <div>
+    <div class="font-monospace small text-body-secondary">{{ managed_user.username }}</div>
+    <h1 class="h3 mb-1">{{ managed_user.get_full_name|default:managed_user.username }}</h1>
+    <p class="mb-0">
+      {{ managed_user.get_role_display }}
+      {% if managed_user.is_superuser %}<span class="badge text-bg-dark">Superuser</span>{% endif %}
+      {% if managed_user.is_active %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}
+    </p>
+  </div>
+  <a class="btn btn-link" href="{% url 'accounts:list' %}">All users</a>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="card shadow-sm">
+      <div class="card-header">Details</div>
+      <div class="card-body">
+        <form method="post" action="{% url 'accounts:edit' managed_user.pk %}">
+          {% csrf_token %}
+          {% include "includes/form.html" %}
+          <button type="submit" class="btn btn-primary">Save details</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="card shadow-sm">
+      <div class="card-header">Set a new password</div>
+      <div class="card-body">
+        <form method="post" action="{% url 'accounts:set_password' managed_user.pk %}">
+          {% csrf_token %}
+          {% include "includes/form.html" with form=password_form %}
+          <button type="submit" class="btn btn-outline-primary">Set password</button>
+        </form>
+      </div>
+    </div>
+
+    {% if not is_self %}
+      <div class="card shadow-sm mt-4">
+        <div class="card-header">Access</div>
+        <div class="card-body">
+          {% if managed_user.is_active %}
+            <p class="small text-body-secondary">Deactivating stops sign-in and API access and deletes the user's API token. Their projects, assignments and timesheets stay.</p>
+            <form method="post" action="{% url 'accounts:deactivate' managed_user.pk %}"
+                  onsubmit="return confirm('Deactivate {{ managed_user.username|escapejs }}? They will no longer be able to sign in.');">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline-danger">Deactivate user</button>
+            </form>
+          {% else %}
+            <p class="small text-body-secondary">Reactivating lets the user sign in again. They need a new API token.</p>
+            <form method="post" action="{% url 'accounts:reactivate' managed_user.pk %}">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline-success">Reactivate user</button>
+            </form>
+          {% endif %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -29,6 +29,7 @@
               <li class="nav-item"><a class="nav-link" href="{% url 'projects:list' %}">My projects</a></li>
             {% elif user.is_administrator %}
               <li class="nav-item"><a class="nav-link" href="{% url 'projects:list' %}">Projects</a></li>
+              <li class="nav-item"><a class="nav-link" href="{% url 'accounts:list' %}">Users</a></li>
             {% endif %}
             {% if user.is_superuser %}
               <li class="nav-item"><a class="nav-link" href="{% url 'admin:index' %}">Audit log</a></li>
