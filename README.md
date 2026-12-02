@@ -55,10 +55,33 @@ python manage.py migrate
 
 `docker compose` reads the same `.env` file, so Django and the container share one set of credentials. Data persists in the `postgres-data` volume; `docker compose down -v` deletes it.
 
+### Sample data
+
+Set `DEMO_PASSWORD` in `.env` (at least 8 characters, not a common password), then:
+
+```bash
+python manage.py seed_demo
+```
+
+Every demo account uses that password. Running the command again changes nothing.
+
+| Username | Role | Has |
+|---|---|---|
+| `admin.alex` | Administrator, also superuser | Every project; the read-only Django admin |
+| `pm.priya` | Project Manager | APOLLO and BOREAL; two timesheets awaiting a decision |
+| `pm.ben` | Project Manager | CASCADE; one timesheet awaiting a decision |
+| `consultant.chen` | Consultant | APOLLO and BOREAL; approved, submitted, rejected and draft timesheets |
+| `consultant.dana` | Consultant | APOLLO; a timesheet rejected, resubmitted and approved |
+| `consultant.eli` | Consultant | CASCADE, and an ended BOREAL assignment with approved history |
+| `consultant.fay` | Consultant | CASCADE; approved and submitted timesheets |
+
+The seed goes through the same services as the UI, so every record passes the business rules and has audit events with channel `CLI`. Dates are relative to the current week. Audit times are the time the command ran.
+
+To start without sample data, create an Administrator with `python manage.py createsuperuser` instead.
+
 ### Run
 
 ```bash
-python manage.py createsuperuser
 python manage.py runserver
 ```
 
@@ -76,7 +99,7 @@ python manage.py runserver
 | Administrator | Projects | Every project; create and edit projects, set the Project Manager, deactivate; assignments as for a Project Manager |
 | Everyone | | Log in, log out, change password |
 
-A superuser always has the Administrator role. Demo accounts for every role come with the seed command (added in a later step).
+A superuser always has the Administrator role.
 
 ## Documentation
 

@@ -30,6 +30,7 @@ Companion to [PLAN.md](PLAN.md). The README summarises this file.
 | A22 | A Consultant keeps seeing a project after their assignment ends; the list of assigned projects only shows current and upcoming assignments. | History stays visible (A14) without cluttering day-to-day lists. |
 | A23 | In the weekly grid a blank day has no entry, and a note needs a duration on the same day. Opening the grid for a project and week that already has a timesheet goes to that timesheet instead. | One timesheet per project and week (A4); a note on its own records no time. |
 | A24 | Every page needs a signed-in user, except the login page. Password reset by email is not offered; an Administrator or superuser sets passwords. | The system sends no email (L10). |
+| A25 | The first Administrator is created on the command line, with no acting user recorded in the audit event (`createsuperuser`, or `seed_demo` through the user service). Every later user is created by an Administrator. | Someone has to exist before anyone can sign in. |
 
 ## Known limitations
 
@@ -51,6 +52,7 @@ Companion to [PLAN.md](PLAN.md). The README summarises this file.
 | L14 | Changing a project's dates does not re-check timesheets that already have entries outside the new dates. |
 | L15 | The grid's live total is calculated in the browser and shows invalid values as they are typed; the server parses and checks every value again on save. A browser with JavaScript off still works, without the live total. |
 | L16 | Recording time starts from the consultant's current and upcoming assignments (A22). A timesheet for a past week on an assignment that has since ended cannot be started from the UI. |
+| L17 | `createsuperuser` is Django's own command and bypasses the user service, so it records no audit event. `seed_demo` creates its Administrator through the service. |
 
 ## Production improvements
 
