@@ -180,6 +180,8 @@ Authentication: DRF `TokenAuthentication` plus `SessionAuthentication` (browsabl
 | `POST /timesheets/{id}/reject/` | PM | Reject with `reason` | 200, 400, 401, 403, 404, 409 | 1 |
 | `PUT /timesheets/{id}/` | Consultant | Replace entries of a DRAFT or REJECTED timesheet; `submit` flag | 200, 400, 401, 404, 409 | 2 |
 | `GET /me/timesheets/?status=` | Consultant | Own timesheets | 200, 401, 403 | 2 |
+| `GET /projects/?is_active=` | PM, Administrator | Visible projects, paginated; IDs for the project timesheets call | 200, 400, 401, 403 | 3 (for MCP) |
+| `GET /me/pending-timesheets/` | PM | Submitted timesheets on own projects, oldest first, paginated | 200, 401, 403 | 3 (for MCP) |
 
 ### Request example
 
@@ -229,8 +231,10 @@ Local stdio server using the Python `mcp` SDK. Reads the user's API token from a
 | `list_my_projects` | `GET /me/projects/` |
 | `list_my_timesheets` | `GET /me/timesheets/` |
 | `draft_timesheet` | `POST /timesheets/` with `submit: false` |
-| `submit_timesheet` | `POST /timesheets/` with `submit: true` |
+| `submit_timesheet` | `POST /timesheets/` with `submit: true` for a new week; `PUT /timesheets/{id}/` with `submit: true` for an existing draft (a `POST` would get 409) |
 | `update_timesheet` | `PUT /timesheets/{id}/` |
+| `list_managed_projects` | `GET /projects/` |
+| `list_pending_timesheets` | `GET /me/pending-timesheets/` |
 | `list_project_timesheets` | `GET /projects/{id}/timesheets/` |
 | `approve_timesheet` | `POST /timesheets/{id}/approve/` |
 | `reject_timesheet` | `POST /timesheets/{id}/reject/` |
