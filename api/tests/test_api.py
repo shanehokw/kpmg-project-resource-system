@@ -10,6 +10,7 @@ from rest_framework.test import APIClient
 
 from audit.models import AuditChannel, AuditEvent, AuditEventType
 from core.exceptions import ErrorCode
+from projects.models import Project
 from timesheets.durations import DURATION_TEXT_MAX_LENGTH
 from timesheets.models import Timesheet, TimesheetStatus
 from timesheets.services import EntryInput, create_timesheet, reject_timesheet
@@ -221,6 +222,86 @@ def test_create_duplicate_week_gets_409_with_existing_id(consultant, submitted):
         "existing_id": submitted.pk,
         "status": TimesheetStatus.SUBMITTED,
     }
+
+
+# GET /projects/
+
+
+def list_project_codes(user, **params) -> list[str]:
+    response = make_client(user).get(reverse("api:projects"), params)
+    assert response.status_code == HTTPStatus.OK
+    return [item["code"] for item in response.json()["results"]]
+
+
+@pytest.mark.django_db
+def test_manager_lists_only_own_projects(manager, project, other_project):
+    assert list_project_codes(manager) == [project.code]
+
+
+@pytest.mark.django_db
+def test_administrator_lists_every_project_filtered_by_is_active(
+    administrator, project, other_project, manager, project_start
+):
+    Project.objects.create(
+        code="GAMMA",
+        name="Gamma",
+        client="Client C",
+        manager=manager,
+        start_date=project_start,
+        is_active=False,
+    )
+
+    assert list_project_codes(administrator) == ["ALPHA", "BETA", "GAMMA"]
+    assert list_project_codes(administrator, is_active="true") == ["ALPHA", "BETA"]
+    assert list_project_codes(administrator, is_active="false") == ["GAMMA"]
+
+
+@pytest.mark.django_db
+def test_projects_with_invalid_is_active_gets_400(manager):
+    response = make_client(manager).get(reverse("api:projects"), {"is_active": "maybe"})
+
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+    assert "is_active" in response.json()["error"]["fields"]
+
+
+@pytest.mark.django_db
+def test_consultant_listing_projects_gets_403(consultant, project):
+    response = make_client(consultant).get(reverse("api:projects"))
+
+    assert response.status_code == HTTPStatus.FORBIDDEN
+
+
+# GET /me/pending-timesheets/
+
+
+@pytest.mark.django_db
+def test_manager_lists_only_submitted_timesheets_on_own_projects(
+    manager, other_manager, submitted, consultant, project, last_week_start
+):
+    create_timesheet(
+        actor=consultant,
+        project=project,
+        week_start=last_week_start - datetime.timedelta(weeks=1),
+        entries=[],
+        submit=False,
+        channel=AuditChannel.UI,
+    )
+
+    mine = make_client(manager).get(reverse("api:pending_timesheets")).json()
+    others = make_client(other_manager).get(reverse("api:pending_timesheets")).json()
+
+    assert [item["id"] for item in mine["results"]] == [submitted.pk]
+    assert others["count"] == 0
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("role", ["administrator", "consultant"])
+def test_non_manager_listing_pending_timesheets_gets_403(request, role):
+    user = request.getfixturevalue(role)
+
+    response = make_client(user).get(reverse("api:pending_timesheets"))
+
+    assert response.status_code == HTTPStatus.FORBIDDEN
 
 
 # GET /projects/{id}/timesheets/
