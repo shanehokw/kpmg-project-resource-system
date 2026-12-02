@@ -48,9 +48,14 @@ def role_required(*roles: UserRole) -> Callable:
 
 
 def add_error_to_form(form: forms.Form, error: DomainError) -> None:
-    """Show a domain error next to its field, or at the top of the form."""
-    field = error.field if error.field in form.fields else None
-    form.add_error(field, error.message)
+    """Show a domain error next to its field, or at the top of the form.
+
+    A form whose field names differ from the service's sets
+    `service_field_names`, such as {"password": "password2"}.
+    """
+    field_names = getattr(form, "service_field_names", {})
+    field = field_names.get(error.field, error.field)
+    form.add_error(field if field in form.fields else None, error.message)
 
 
 def show_error(request: HttpRequest, error: DomainError) -> None:
