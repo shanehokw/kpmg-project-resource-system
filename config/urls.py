@@ -32,5 +32,6 @@ urlpatterns = [
     path("accounts/", include(account_patterns)),
     path("projects/", include("projects.urls")),
     path("timesheets/", include("timesheets.urls")),
+    path("api/v1/", include("api.urls")),
     path("django-admin/", admin.site.urls),
 ]
