@@ -19,15 +19,21 @@ from api.permissions import (
 from api.serializers import (
     ProjectSerializer,
     RejectionSerializer,
+    StatusFilterSerializer,
     TimesheetCreateSerializer,
     TimesheetFilterSerializer,
     TimesheetSerializer,
+    TimesheetUpdateSerializer,
 )
 from audit.models import AuditChannel
 from projects.selectors import get_project_for_user, list_assigned_projects
 from timesheets import services
 from timesheets.models import Timesheet
-from timesheets.selectors import get_timesheet_for_user, list_project_timesheets
+from timesheets.selectors import (
+    get_timesheet_for_user,
+    list_consultant_timesheets,
+    list_project_timesheets,
+)
 
 CHANNEL = AuditChannel.API
 
@@ -48,6 +54,12 @@ def _serialize_timesheet(request, timesheet: Timesheet) -> dict:
     """Read the timesheet again with its totals, as the caller sees it."""
     timesheet = get_timesheet_for_user(user=request.user, timesheet_id=timesheet.pk)
     return TimesheetSerializer(timesheet).data
+
+
+def _paginate(request, view: APIView, timesheets) -> Response:
+    paginator = StandardPagination()
+    page = paginator.paginate_queryset(timesheets, request, view=view)
+    return paginator.get_paginated_response(TimesheetSerializer(page, many=True).data)
 
 
 class MyProjectsView(ApiView):
@@ -81,6 +93,43 @@ class TimesheetCreateView(ApiView):
         )
 
 
+class MyTimesheetsView(ApiView):
+    """GET /me/timesheets/?status=: the consultant's own timesheets, paginated."""
+
+    permission_classes = [IsConsultant]
+
+    def get(self, request):
+        filters = StatusFilterSerializer(data=request.query_params)
+        filters.is_valid(raise_exception=True)
+        timesheets = list_consultant_timesheets(
+            consultant=request.user, status=filters.validated_data.get("status")
+        )
+        return _paginate(request, self, timesheets)
+
+
+class TimesheetUpdateView(ApiView):
+    """PUT /timesheets/{id}/: replace a DRAFT or REJECTED timesheet's entries.
+
+    Submits by default, so a client fixes a rejected timesheet and resubmits
+    it in one call, using the ID from a 409 or from GET /me/timesheets/.
+    """
+
+    permission_classes = [IsConsultant]
+
+    def put(self, request, timesheet_id: int):
+        timesheet = get_timesheet_for_user(user=request.user, timesheet_id=timesheet_id)
+        serializer = TimesheetUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        timesheet = services.update_timesheet(
+            actor=request.user,
+            timesheet=timesheet,
+            entries=serializer.list_entries(),
+            submit=serializer.validated_data["submit"],
+            channel=CHANNEL,
+        )
+        return Response(_serialize_timesheet(request, timesheet))
+
+
 class ProjectTimesheetsView(ApiView):
     """GET /projects/{id}/timesheets/?status=&week_start=: paginated."""
 
@@ -96,11 +145,7 @@ class ProjectTimesheetsView(ApiView):
             status=filters.validated_data.get("status"),
             week_start=filters.validated_data.get("week_start"),
         )
-        paginator = StandardPagination()
-        page = paginator.paginate_queryset(timesheets, request, view=self)
-        return paginator.get_paginated_response(
-            TimesheetSerializer(page, many=True).data
-        )
+        return _paginate(request, self, timesheets)
 
 
 class TimesheetApproveView(ApiView):
