@@ -8,6 +8,7 @@ from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import include, path
 
+from accounts.views import show_api_token
 from core.views import show_home
 
 # Django's own views, with templates in templates/registration/. Password reset
@@ -25,6 +26,7 @@ account_patterns = [
         auth_views.PasswordChangeDoneView.as_view(),
         name="password_change_done",
     ),
+    path("api-token/", show_api_token, name="api_token"),
 ]
 
 urlpatterns = [

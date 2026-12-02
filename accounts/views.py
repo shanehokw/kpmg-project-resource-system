@@ -1,4 +1,4 @@
-"""User-management pages for Administrators (ADR 0001).
+"""User-management pages for Administrators and every user's API token page.
 
 Each view parses input, calls a service or selector and renders a page.
 """
@@ -6,12 +6,13 @@ Each view parses input, calls a service or selector and renders a page.
 from django.contrib import messages
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
-from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods, require_POST
 
 from accounts import services
 from accounts.forms import EditUserForm, NewUserForm, PasswordForm
 from accounts.models import User, UserRole
-from accounts.selectors import get_user, list_users
+from accounts.selectors import get_api_token_created_at, get_user, list_users
 from audit.models import AuditChannel
 from core.exceptions import DomainError
 from core.views import add_error_to_form, paginate, role_required, show_error
@@ -161,3 +162,27 @@ def reactivate_user(request: HttpRequest, user_id: int) -> HttpResponse:
     else:
         messages.success(request, MESSAGE_REACTIVATED.format(username=user.username))
     return redirect(EDIT_URL, user_id=user.pk)
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def show_api_token(request: HttpRequest) -> HttpResponse:
+    """Any signed-in user generates or regenerates their own API token.
+
+    The new key is rendered in the POST response only, never stored in the
+    session or shown again; `never_cache` keeps it out of browser caches.
+    """
+    new_key = None
+    if request.method == "POST":
+        try:
+            new_key = services.regenerate_api_token(actor=request.user, channel=CHANNEL)
+        except DomainError as error:
+            show_error(request, error)
+    return render(
+        request,
+        "accounts/api_token.html",
+        {
+            "new_key": new_key,
+            "created_at": get_api_token_created_at(user=request.user),
+        },
+    )
