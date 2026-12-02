@@ -14,6 +14,8 @@ import re
 from decimal import Decimal
 from enum import StrEnum
 
+from core.exceptions import ErrorCode, RuleViolation
+
 MINUTES_PER_HOUR = 60
 HOURS_PER_WORKDAY = 8
 MINUTES_PER_WORKDAY = HOURS_PER_WORKDAY * MINUTES_PER_HOUR
@@ -47,11 +49,15 @@ MESSAGE_NOT_POSITIVE = "The duration must be more than zero."
 MESSAGE_OVER_ONE_DAY = "One entry cannot be more than 24 hours."
 
 
-class InvalidDurationError(ValueError):
+class InvalidDurationError(RuleViolation, ValueError):
     """Raised when a Duration cannot be parsed or is out of range.
 
-    The message is written for the person who typed the value.
+    The message is written for the person who typed the value. It is a
+    RuleViolation (400) for services and views, and a ValueError so form and
+    serializer fields can treat it like any other bad value.
     """
+
+    default_code = ErrorCode.INVALID_DURATION
 
 
 def parse_duration(text: str) -> int:

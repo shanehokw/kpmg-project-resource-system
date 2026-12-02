@@ -19,6 +19,22 @@ class TimesheetStatus(models.TextChoices):
     REJECTED = "REJECTED", "Rejected"
 
 
+class TimesheetQuerySet(models.QuerySet):
+    def visible_to(self, user) -> "TimesheetQuerySet":
+        """Timesheets the user may see (ADR 0006).
+
+        Administrators see all, a Project Manager sees timesheets on the
+        projects they currently manage, and a Consultant sees their own.
+        """
+        if not user.is_active:
+            return self.none()
+        if user.is_administrator:
+            return self.all()
+        if user.is_project_manager:
+            return self.filter(project__manager=user)
+        return self.filter(consultant=user)
+
+
 class Timesheet(models.Model):
     """One Consultant's hours on one Project for one Week (ADR 0002).
 
@@ -52,6 +68,8 @@ class Timesheet(models.Model):
     rejection_reason = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = TimesheetQuerySet.as_manager()
 
     class Meta:
         ordering = ["-week_start", "project__code"]
