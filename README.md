@@ -125,6 +125,8 @@ A signed-in browser session also works, which makes the browsable API usable at 
 |---|---|---|---|
 | `GET /me/projects/` | Consultant | Active projects with a current or upcoming assignment | 200 |
 | `POST /timesheets/` | Consultant | Create a timesheet for one project and week; `submit` defaults to `true` | 201 |
+| `PUT /timesheets/{id}/` | The timesheet's consultant | Replace every entry of a draft or rejected timesheet; `submit` defaults to `true`, so a rejected timesheet is fixed and resubmitted in one call | 200 |
+| `GET /me/timesheets/?status=` | Consultant | Own timesheets, newest week first, 50 per page | 200 |
 | `GET /projects/{id}/timesheets/?status=&week_start=` | Project Manager (own projects), Administrator | A project's timesheets, 50 per page (`?page=`, `?page_size=` up to 200) | 200 |
 | `POST /timesheets/{id}/approve/` | The project's Project Manager | Approve a submitted timesheet | 200 |
 | `POST /timesheets/{id}/reject/` | The project's Project Manager | Reject a submitted timesheet; `reason` required | 200 |
@@ -165,7 +167,7 @@ Every error has the same body:
 | 403 | `not_allowed` | Your role cannot use this endpoint or take this action |
 | 404 | `not_found` | The record does not exist or is outside your scope |
 | 409 | `duplicate_timesheet` | A timesheet already exists for that project and week; `details` has its `existing_id` and `status` |
-| 409 | `invalid_transition` | The timesheet's status does not allow the action, such as approving twice |
+| 409 | `invalid_transition` | The timesheet's status does not allow the action, such as approving twice or editing a submitted timesheet |
 
 ## Tests and CI
 
@@ -173,7 +175,7 @@ Every error has the same body:
 pytest
 ```
 
-Tests run against PostgreSQL. pytest-django creates and drops its own test database, so the database user needs permission to create databases; the Docker Compose user has it. 144 tests run in a few seconds.
+Tests run against PostgreSQL. pytest-django creates and drops its own test database, so the database user needs permission to create databases; the Docker Compose user has it. 168 tests run in a few seconds.
 
 | Plan test ([PLAN.md](docs/PLAN.md) section 9) | Where |
 |---|---|
@@ -181,7 +183,7 @@ Tests run against PostgreSQL. pytest-django creates and drops its own test datab
 | 2. A cross-project daily total over 24 hours is rejected | `timesheets/tests/test_services.py`, `timesheets/tests/test_views.py`, `api/tests/test_api.py` |
 | 3. API: another PM approving gets 404; a consultant approving their own gets 403 | `api/tests/test_api.py` |
 | 4. Approving a non-submitted timesheet gets 409; rejecting needs a reason; transitions are audited | `timesheets/tests/test_services.py`, `api/tests/test_api.py` |
-| 5. API: a duplicate week gets 409 with `existing_id` | `api/tests/test_api.py` (the `PUT` half waits for the Tier 2 endpoint) |
+| 5. API: a duplicate week gets 409 with `existing_id`; `PUT` on a rejected timesheet resubmits it and is audited | `api/tests/test_api.py` |
 | 6. UI: a consultant opening another consultant's timesheet gets 404 | `timesheets/tests/test_views.py` |
 | 7. Duration parsing: valid input, bare numbers, garbage, over 24 hours | `timesheets/tests/test_durations.py` |
 

@@ -54,6 +54,14 @@ class EntryInputSerializer(serializers.Serializer):
     )
 
 
+def build_entry_inputs(entries: list[dict]) -> list[EntryInput]:
+    """Validated entry data as the services' input type."""
+    return [
+        EntryInput(date=entry["date"], minutes=entry["duration"], note=entry["note"])
+        for entry in entries
+    ]
+
+
 class TimesheetCreateSerializer(serializers.Serializer):
     """POST /timesheets/. `project_id` must be a project the caller can see."""
 
@@ -69,12 +77,24 @@ class TimesheetCreateSerializer(serializers.Serializer):
 
     def list_entries(self) -> list[EntryInput]:
         """The validated entries as service input. Call after `is_valid()`."""
-        return [
-            EntryInput(
-                date=entry["date"], minutes=entry["duration"], note=entry["note"]
-            )
-            for entry in self.validated_data["entries"]
-        ]
+        return build_entry_inputs(self.validated_data["entries"])
+
+
+class TimesheetUpdateSerializer(serializers.Serializer):
+    """PUT /timesheets/{id}/: replace every entry; submits by default."""
+
+    submit = serializers.BooleanField(default=True)
+    entries = EntryInputSerializer(many=True, allow_empty=True)
+
+    def list_entries(self) -> list[EntryInput]:
+        """The validated entries as service input. Call after `is_valid()`."""
+        return build_entry_inputs(self.validated_data["entries"])
+
+
+class StatusFilterSerializer(serializers.Serializer):
+    """Optional `status` query parameter for the caller's own timesheets."""
+
+    status = serializers.ChoiceField(choices=TimesheetStatus.choices, required=False)
 
 
 class TimesheetFilterSerializer(serializers.Serializer):
