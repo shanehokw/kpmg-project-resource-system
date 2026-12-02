@@ -2,7 +2,9 @@
 
 A small Django application for a consulting firm. Administrators manage consultants and projects, Project Managers assign consultants and approve timesheets, and Consultants submit weekly timesheets. A server-rendered UI serves people; a versioned REST API serves integrations.
 
-> The architecture section is added in a later step.
+![Architecture: browser and API client enter through middleware, then the template UI or the integration API, both calling one service layer over PostgreSQL](docs/architecture/architecture.png)
+
+See [Architecture](#architecture) below and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Getting started
 
@@ -88,6 +90,7 @@ python manage.py runserver
 | URL | What it is |
 |---|---|
 | http://localhost:8000/ | The application. Signs you in, then opens your role's home page. |
+| http://localhost:8000/api/v1/docs/ | Swagger UI for the integration API |
 | http://localhost:8000/django-admin/ | Read-only Django admin, superusers only (ADR 0008) |
 
 ### Pages by role
@@ -114,6 +117,8 @@ curl -H "Authorization: Token <key>" http://localhost:8000/api/v1/me/projects/
 ```
 
 A signed-in browser session also works, which makes the browsable API usable at the same URLs.
+
+The OpenAPI schema is at http://localhost:8000/api/v1/schema/ and Swagger UI at http://localhost:8000/api/v1/docs/. Both are public, because they describe the endpoints and never return data; choose **Authorize** in Swagger UI and enter `Token <key>` to try calls.
 
 A Postman collection with every endpoint and the common errors is in [docs/postman/](docs/postman/timesheets-api.postman_collection.json). Import it, paste a token per role into the collection variables and run the Consultant folder first.
 
@@ -180,13 +185,22 @@ time=2026-12-02T10:15:00+0000 level=INFO logger=core.middleware request_id=4f1c.
 
 Each audit event is logged once its transaction commits. Log lines never hold passwords, tokens, note text, query strings or request bodies. Set the level with `LOG_LEVEL` (default `INFO`).
 
+## Architecture
+
+- **Two entry points, one set of rules.** The Template UI (server-rendered Django views and Bootstrap) serves people; the Integration API (`/api/v1/`, Django REST Framework) serves systems. Both are thin: they parse input and call the same `services.py` (every write and business rule) and `selectors.py` (reads scoped by `visible_to(user)`). See [ADR 0001](docs/adr/0001-shared-service-layer.md).
+- **Audit in the same transaction.** Every service that changes data calls `record_event()` inside its transaction, with channel `UI`, `API` or `CLI` ([ADR 0005](docs/adr/0005-explicit-audit-events.md)).
+- **Unseen records are missing.** A record outside your scope returns 404, not 403 ([ADR 0006](docs/adr/0006-404-for-unseen-records.md)).
+- **Django admin is read-only** and for superusers only; business administrators use the application's own pages ([ADR 0008](docs/adr/0008-role-separate-from-django-admin.md)).
+
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the layer table, one request traced through each entry point, and the error mapping.
+
 ## Tests and CI
 
 ```bash
 pytest
 ```
 
-Tests run against PostgreSQL. pytest-django creates and drops its own test database, so the database user needs permission to create databases; the Docker Compose user has it. 188 tests run in a few seconds.
+Tests run against PostgreSQL. pytest-django creates and drops its own test database, so the database user needs permission to create databases; the Docker Compose user has it. 192 tests run in a few seconds.
 
 | Plan test ([PLAN.md](docs/PLAN.md) section 9) | Where |
 |---|---|
@@ -212,10 +226,38 @@ Other tests cover role scoping, project and assignment rules, user management, t
 
 Actions are referenced by major version tag (`@v7`). The CI database password and secret key are throwaway values in the workflow, not secrets.
 
+## Assumptions, limitations and improvements
+
+The full lists, with reasons, are in [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md). The ones that most shape the system:
+
+| Kind | Summary |
+|---|---|
+| Assumption | Each user has exactly one role: Administrator, Project Manager or Consultant (A1). |
+| Assumption | A timesheet covers one consultant, one project and one Monday-to-Sunday week ([ADR 0002](docs/adr/0002-timesheet-per-project-week.md)). |
+| Assumption | Durations are stored as whole minutes; `1d` means 8 hours ([ADR 0007](docs/adr/0007-durations-as-integer-minutes.md)). |
+| Assumption | No more than 24 hours on one date across all projects (A8). |
+| Limitation | API tokens are stored unhashed, never expire and are one per user (L3). |
+| Limitation | No throttling, notifications, per-user time zones or period close (L7–L10). |
+| Limitation | Logs go to standard output only (L20). |
+| Improvement | OAuth2 or expiring tokens for integrations; throttling on a shared cache; idempotency keys. |
+| Improvement | Single sign-on, multi-factor authentication, invite by email. |
+| Improvement | Central logs, metrics, error tracking; Docker image and a deployment pipeline. |
+
+## Not built
+
+Items from the plan's Tier 2 and Tier 3 that this version leaves out, with the design each would follow.
+
+| Item | Design |
+|---|---|
+| API throttling | DRF `UserRateThrottle` and `AnonRateThrottle`, rates from environment variables, counters in a shared cache such as Redis. Over the limit returns `429`, code `throttled` (already mapped), with `Retry-After`. |
+| MCP adapter | A local stdio server that reads one user's API token from the environment and calls only the REST API, so role scope and audit come from the API. Approve and reject are marked destructive, take one timesheet per call, and reject needs a reason. See [docs/PLAN.md](docs/PLAN.md) section 8 and [ADR 0004](docs/adr/0004-mcp-adapter-over-rest-api.md). |
+| Deactivation ends assignments | Deactivating a consultant would also end their active assignments (business rule 12). Today it deletes their API token and blocks sign-in; their assignments stay until the project's Project Manager or an Administrator ends them. |
+
 ## Documentation
 
 | Document | Contents |
 |---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture diagram, layers, request flow, error mapping |
 | [docs/PLAN.md](docs/PLAN.md) | Scope, roles, data model, business rules, API, tests, CI, build order |
 | [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md) | Business assumptions, known limitations, production improvements |
 | [docs/ERD.md](docs/ERD.md) | Entity relationship diagram, constraints, delete behaviour and indexes |
