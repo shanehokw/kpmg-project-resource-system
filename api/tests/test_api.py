@@ -12,7 +12,7 @@ from audit.models import AuditChannel, AuditEvent, AuditEventType
 from core.exceptions import ErrorCode
 from timesheets.durations import DURATION_TEXT_MAX_LENGTH
 from timesheets.models import Timesheet, TimesheetStatus
-from timesheets.services import EntryInput, create_timesheet
+from timesheets.services import EntryInput, create_timesheet, reject_timesheet
 
 EIGHT_HOURS = 480
 SIXTEEN_HOURS = 960
@@ -321,3 +321,136 @@ def test_manager_rejects_with_reason(manager, submitted):
     assert response.status_code == HTTPStatus.OK
     assert body["status"] == TimesheetStatus.REJECTED
     assert body["rejection_reason"] == "Missing Friday"
+
+
+# PUT /timesheets/{id}/
+
+
+def build_update(week_start: datetime.date, *durations, submit=True) -> dict:
+    return {
+        "submit": submit,
+        "entries": [
+            {
+                "date": (week_start + datetime.timedelta(days=offset)).isoformat(),
+                "duration": duration,
+            }
+            for offset, duration in enumerate(durations)
+        ],
+    }
+
+
+@pytest.fixture
+def rejected(manager, submitted) -> Timesheet:
+    return reject_timesheet(
+        actor=manager,
+        timesheet=submitted,
+        reason="Missing Tuesday",
+        channel=AuditChannel.UI,
+    )
+
+
+@pytest.mark.django_db
+def test_put_on_rejected_timesheet_resubmits_and_is_audited(consultant, rejected):
+    """Test 5, second half: fixing a rejected timesheet over the API."""
+    response = make_client(consultant).put(
+        reverse("api:timesheet", args=[rejected.pk]),
+        build_update(rejected.week_start, "8h", "7h30m"),
+        format="json",
+    )
+
+    body = response.json()
+    assert response.status_code == HTTPStatus.OK
+    assert body["status"] == TimesheetStatus.SUBMITTED
+    assert body["rejection_reason"] == ""
+    assert body["total_minutes"] == 930
+    api_events = AuditEvent.objects.filter(
+        entity_id=str(rejected.pk), channel=AuditChannel.API
+    ).order_by("pk")
+    assert list(api_events.values_list("event_type", flat=True)) == [
+        AuditEventType.TIMESHEET_UPDATED,
+        AuditEventType.TIMESHEET_SUBMITTED,
+    ]
+
+
+@pytest.mark.django_db
+def test_put_with_submit_false_keeps_rejected_status(consultant, rejected):
+    response = make_client(consultant).put(
+        reverse("api:timesheet", args=[rejected.pk]),
+        build_update(rejected.week_start, "8h", submit=False),
+        format="json",
+    )
+
+    assert response.status_code == HTTPStatus.OK
+    assert response.json()["status"] == TimesheetStatus.REJECTED
+
+
+@pytest.mark.django_db
+def test_put_on_submitted_timesheet_gets_409(consultant, submitted):
+    response = make_client(consultant).put(
+        reverse("api:timesheet", args=[submitted.pk]),
+        build_update(submitted.week_start, "8h"),
+        format="json",
+    )
+
+    assert response.status_code == HTTPStatus.CONFLICT
+    assert response.json()["error"]["code"] == ErrorCode.INVALID_TRANSITION
+
+
+@pytest.mark.django_db
+def test_put_on_other_consultants_timesheet_gets_404(other_consultant, rejected):
+    response = make_client(other_consultant).put(
+        reverse("api:timesheet", args=[rejected.pk]),
+        build_update(rejected.week_start, "8h"),
+        format="json",
+    )
+
+    assert response.status_code == HTTPStatus.NOT_FOUND
+
+
+@pytest.mark.django_db
+def test_put_by_manager_gets_403(manager, rejected):
+    response = make_client(manager).put(
+        reverse("api:timesheet", args=[rejected.pk]),
+        build_update(rejected.week_start, "8h"),
+        format="json",
+    )
+
+    assert response.status_code == HTTPStatus.FORBIDDEN
+
+
+# GET /me/timesheets/
+
+
+@pytest.mark.django_db
+def test_my_timesheets_lists_only_own_and_filters_by_status(
+    consultant, other_consultant, other_project, rejected, last_week_start
+):
+    other_project.assignments.create(
+        consultant=other_consultant,
+        start_date=other_project.start_date,
+        assigned_by=other_project.manager,
+    )
+    create_timesheet(
+        actor=other_consultant,
+        project=other_project,
+        week_start=last_week_start,
+        entries=[EntryInput(date=last_week_start, minutes=EIGHT_HOURS)],
+        channel=AuditChannel.UI,
+    )
+    client = make_client(consultant)
+
+    everything = client.get(reverse("api:my_timesheets")).json()
+    drafts = client.get(reverse("api:my_timesheets"), {"status": "DRAFT"}).json()
+
+    assert [item["id"] for item in everything["results"]] == [rejected.pk]
+    assert drafts["count"] == 0
+
+
+@pytest.mark.django_db
+def test_my_timesheets_with_unknown_status_gets_400(consultant):
+    response = make_client(consultant).get(
+        reverse("api:my_timesheets"), {"status": "LOST"}
+    )
+
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+    assert "status" in response.json()["error"]["fields"]
