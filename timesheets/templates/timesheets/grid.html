@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% load static form_tags timesheet_tags %}
+{% block title %}{{ project.code }} week of {{ week_start|date:"j M Y" }}{% endblock %}
+{% block content %}
+<div class="mb-3">
+  <div class="font-monospace small text-body-secondary">{{ project.code }}</div>
+  <h1 class="h3 mb-1">{{ project.name }}</h1>
+  <p class="text-body-secondary mb-0">
+    Week of {{ week_start|date:"l j F Y" }}
+    {% if timesheet %} · <span class="badge {{ timesheet.status|get_status_badge_class }}">{{ timesheet.get_status_display }}</span>{% endif %}
+  </p>
+</div>
+
+{% if timesheet.rejection_reason %}
+  <div class="alert alert-warning">
+    <strong>Rejected by {{ timesheet.decided_by.get_full_name|default:timesheet.decided_by.username }}:</strong>
+    {{ timesheet.rejection_reason }}
+  </div>
+{% endif %}
+
+<form method="post" id="timesheet-grid" class="card shadow-sm">
+  {% csrf_token %}
+  <div class="card-body">
+    <p class="form-text mt-0">{{ duration_help_text }}</p>
+    {% for error in form.non_field_errors %}
+      <div class="alert alert-danger">{{ error }}</div>
+    {% endfor %}
+    <div class="table-responsive">
+      <table class="table align-middle mb-0">
+        <thead>
+          <tr>
+            <th scope="col">Day</th>
+            <th scope="col" style="width: 12rem">Time</th>
+            <th scope="col">Note (optional)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for day, duration_field, note_field in form.list_day_rows %}
+            <tr{% if day.weekday >= 5 %} class="table-light"{% endif %}>
+              <th scope="row" class="fw-normal text-nowrap">
+                <label for="{{ duration_field.id_for_label }}">{{ day|date:"D j M" }}</label>
+              </th>
+              <td>
+                {{ duration_field|render_bootstrap_widget }}
+                {% for error in duration_field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+              </td>
+              <td>
+                {{ note_field|render_bootstrap_widget }}
+                {% for error in note_field.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">Week total</th>
+            <td><output id="week-total" class="fw-semibold" aria-live="polite">0m</output></td>
+            <td class="small text-body-secondary">Estimate while you type; the total is checked again when you save.</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+  <div class="card-footer d-flex gap-2 justify-content-end">
+    <a class="btn btn-link me-auto" href="{% if timesheet %}{% url 'timesheets:detail' timesheet.pk %}{% else %}{% url 'timesheets:dashboard' %}{% endif %}">Cancel</a>
+    <button type="submit" name="action" value="save" class="btn btn-outline-secondary">Save draft</button>
+    <button type="submit" name="action" value="submit" class="btn btn-primary">Submit for approval</button>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'timesheets/grid.js' %}"></script>
+{% endblock %}
