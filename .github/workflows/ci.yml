@@ -52,7 +52,9 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements*.txt
+          cache-dependency-path: |
+            requirements*.txt
+            mcp_adapter/requirements.txt
 
       - name: Install dependencies
         run: pip install -r requirements-dev.txt

@@ -1,5 +1,6 @@
 # Development and CI dependencies, pinned to exact versions.
 -r requirements.txt
+-r mcp_adapter/requirements.txt
 pre-commit==4.7.0
 pytest==9.2.0
 pytest-django==4.14.0
