@@ -276,7 +276,7 @@ GitHub Actions on pull requests to `main`, `dev` and `release/*`:
 
 ## 11. Git workflow
 
-Branches, commits and pull requests follow the **Development conventions** section of the [README](../README.md). `dev` is cut from `main` after the first docs commit; one `feature/*` branch per vertical slice.
+Branches, commits and pull requests follow the **Development conventions** section of [AGENTS.md](../AGENTS.md). `dev` is cut from `main` after the first docs commit; one `feature/*` branch per vertical slice.
 
 ---
 
