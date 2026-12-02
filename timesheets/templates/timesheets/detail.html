@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% load timesheet_tags %}
+{% block title %}{{ timesheet.project.code }} week of {{ timesheet.week_start|date:"j M Y" }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+  <div>
+    <div class="font-monospace small text-body-secondary">{{ timesheet.project.code }}</div>
+    <h1 class="h3 mb-1">{{ timesheet.project.name }}</h1>
+    <p class="text-body-secondary mb-0">
+      {{ timesheet.consultant.get_full_name|default:timesheet.consultant.username }}
+      · Week of {{ timesheet.week_start|date:"l j F Y" }}
+    </p>
+  </div>
+  <span class="badge fs-6 {{ timesheet.status|get_status_badge_class }}">{{ timesheet.get_status_display }}</span>
+</div>
+
+{% if timesheet.rejection_reason %}
+  <div class="alert alert-warning">
+    <strong>Rejected by {{ timesheet.decided_by.get_full_name|default:timesheet.decided_by.username }}:</strong>
+    {{ timesheet.rejection_reason }}
+  </div>
+{% endif %}
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card shadow-sm">
+      <div class="card-header">Entries</div>
+      <div class="table-responsive">
+        <table class="table mb-0">
+          <thead><tr><th>Day</th><th class="text-end">Time</th><th>Note</th></tr></thead>
+          <tbody>
+            {% for entry in entries %}
+              <tr>
+                <td class="text-nowrap">{{ entry.date|date:"D j M" }}</td>
+                <td class="text-end text-nowrap">{{ entry.duration_minutes|format_minutes }}</td>
+                <td>{{ entry.note }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="3" class="text-body-secondary">No entries yet.</td></tr>
+            {% endfor %}
+          </tbody>
+          <tfoot>
+            <tr><th>Total</th><th class="text-end">{{ timesheet.total_minutes|format_minutes }}</th><th></th></tr>
+          </tfoot>
+        </table>
+      </div>
+      {% if can_edit or can_delete %}
+        <div class="card-footer d-flex flex-wrap gap-2">
+          {% if can_edit %}
+            <a class="btn btn-outline-primary" href="{% url 'timesheets:edit' timesheet.pk %}">Edit</a>
+            <form method="post" action="{% url 'timesheets:submit' timesheet.pk %}">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-primary">{% if timesheet.rejection_reason %}Resubmit{% else %}Submit for approval{% endif %}</button>
+            </form>
+          {% endif %}
+          {% if can_delete %}
+            <form method="post" action="{% url 'timesheets:delete' timesheet.pk %}" class="ms-auto"
+                  onsubmit="return confirm('Delete this draft timesheet? This cannot be undone.');">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-outline-danger">Delete draft</button>
+            </form>
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+
+    {% if can_decide %}
+      <div class="card shadow-sm mt-4">
+        <div class="card-header">Decision</div>
+        <div class="card-body">
+          <form method="post" action="{% url 'timesheets:approve' timesheet.pk %}" class="mb-4">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-success">Approve</button>
+          </form>
+          <form method="post" action="{% url 'timesheets:reject' timesheet.pk %}">
+            {% csrf_token %}
+            {% include "includes/form.html" with form=rejection_form %}
+            <button type="submit" class="btn btn-outline-danger">Reject</button>
+          </form>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card shadow-sm">
+      <div class="card-header">Status history</div>
+      <ul class="list-group list-group-flush">
+        {% for event in events %}
+          <li class="list-group-item">
+            <div class="d-flex justify-content-between">
+              <strong>{{ event.get_event_type_display }}</strong>
+              <small class="text-body-secondary">{{ event.created_at|date:"j M Y H:i" }}</small>
+            </div>
+            <div class="small text-body-secondary">
+              {{ event.actor.get_full_name|default:event.actor.username|default:"System" }} · {{ event.get_channel_display }}
+            </div>
+            {% if event.data.reason %}<div class="small mt-1">Reason: {{ event.data.reason }}</div>{% endif %}
+          </li>
+        {% empty %}
+          <li class="list-group-item text-body-secondary">No history.</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

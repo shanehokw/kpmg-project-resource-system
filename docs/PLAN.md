@@ -46,7 +46,7 @@ One role per user: `ADMIN`, `PM`, `CONSULTANT`. The role is separate from Django
 | `TimesheetEntry` | `timesheet`, `date`, `duration_minutes`, `note` | Unique (`timesheet`, `date`); `0 < duration_minutes ≤ 1440` and date within the week (service) |
 | `AuditEvent` | `actor` → User, `event_type` (enum), `entity_type` (enum), `entity_id`, `data` (JSON), `channel` (enum: `UI` / `API` / `CLI`), `created_at` | Append-only; indexes on (`entity_type`, `entity_id`) and `created_at` |
 
-Uniqueness is a database `UniqueConstraint`; every other rule marked (service) is enforced in code, not by a database check (README, Database columns). All foreign keys use `on_delete=PROTECT`. No hard deletes except a consultant's own DRAFT timesheet.
+Uniqueness is a database `UniqueConstraint`; every other rule marked (service) is enforced in code, not by a database check (README, Database columns). All foreign keys use `on_delete=PROTECT`, except `TimesheetEntry.timesheet` (`CASCADE`), so deleting a DRAFT timesheet removes its entries. No hard deletes except a consultant's own DRAFT timesheet.
 
 ---
 
@@ -70,10 +70,10 @@ Allowed transitions are a Python constant in `timesheets/services.py`, not a dat
 
 ```python
 ALLOWED_TRANSITIONS = {
-    TimesheetStatus.DRAFT:     {TimesheetStatus.SUBMITTED},
+    TimesheetStatus.DRAFT: {TimesheetStatus.SUBMITTED},
     TimesheetStatus.SUBMITTED: {TimesheetStatus.APPROVED, TimesheetStatus.REJECTED},
-    TimesheetStatus.REJECTED:  {TimesheetStatus.SUBMITTED},
-    TimesheetStatus.APPROVED:  set(),
+    TimesheetStatus.REJECTED: {TimesheetStatus.SUBMITTED},
+    TimesheetStatus.APPROVED: set(),
 }
 ```
 
@@ -140,7 +140,7 @@ Domain exceptions: `NotAllowed` → 403, `NotFound` → 404, `InvalidTransition`
 ### Audit
 
 - Written explicitly by services via `record_event(actor, event_type, entity, data, channel)`, inside the same transaction as the change.
-- Events: `user.created`, `user.updated`, `user.deactivated`, `project.created`, `project.updated`, `assignment.added`, `assignment.ended`, `timesheet.created`, `timesheet.updated`, `timesheet.submitted`, `timesheet.approved`, `timesheet.rejected`, `api_token.regenerated`.
+- Events: `user.created`, `user.updated`, `user.deactivated`, `project.created`, `project.updated`, `assignment.added`, `assignment.ended`, `timesheet.created`, `timesheet.updated`, `timesheet.deleted` (DRAFT only), `timesheet.submitted`, `timesheet.approved`, `timesheet.rejected`, `api_token.regenerated`.
 - `data` holds changed field names and values only; never passwords or tokens.
 - Viewing: status history block on the timesheet detail page; full log in read-only Django admin (superusers only).
 

@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Approvals{% endblock %}
+{% block content %}
+<h1 class="h3 mb-1">Approvals</h1>
+<p class="text-body-secondary">Submitted timesheets on your projects, oldest first.</p>
+{% include "timesheets/includes/timesheet_table.html" with timesheets=page.object_list show_consultant=True show_project=True empty_text="Nothing is waiting for your decision." %}
+{% include "includes/pagination.html" %}
+{% endblock %}

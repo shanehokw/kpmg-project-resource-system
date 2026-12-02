@@ -25,6 +25,12 @@ Companion to [PLAN.md](PLAN.md). The README summarises this file.
 | A17 | A user's role can change only while they have no managed projects, assignments or timesheets. | Prevents orphaned or inconsistent data. |
 | A18 | Week boundaries and "today" are computed in one configurable `TIME_ZONE` (default UTC). | Per-user time zones are out of scope. |
 | A19 | The Administrator role is separate from Django's superuser flag. Django admin is read-only and for operations staff only. | All writes go through the services, so the audit trail and business rules cannot be bypassed. |
+| A20 | A project's code cannot change after creation. | Codes identify projects to people and to integrations. |
+| A21 | Submitting checks every rule again, and resubmitting clears the previous rejection reason and decision from the timesheet. | An assignment may end or a project may be deactivated after a draft is saved. Earlier decisions stay in the audit log. |
+| A22 | A Consultant keeps seeing a project after their assignment ends; the list of assigned projects only shows current and upcoming assignments. | History stays visible (A14) without cluttering day-to-day lists. |
+| A23 | In the weekly grid a blank day has no entry, and a note needs a duration on the same day. Opening the grid for a project and week that already has a timesheet goes to that timesheet instead. | One timesheet per project and week (A4); a note on its own records no time. |
+| A24 | Every page needs a signed-in user, except the login page. Password reset by email is not offered; an Administrator or superuser sets passwords. | The system sends no email (L10). |
+| A25 | The first Administrator is created on the command line, with no acting user recorded in the audit event (`createsuperuser`, or `seed_demo` through the user service). Every later user is created by an Administrator. | Someone has to exist before anyone can sign in. |
 
 ## Known limitations
 
@@ -41,6 +47,12 @@ Companion to [PLAN.md](PLAN.md). The README summarises this file.
 | L9 | No timesheet period close or backdating limit. |
 | L10 | No notifications. |
 | L11 | Anything left in Tier 2 or Tier 3 of the plan. The README lists these with their designs. |
+| L12 | Audit events are append-only in application code (`save()` and `delete()` on an existing event raise). Bulk queryset `update()` / `delete()` or raw SQL could still change them. |
+| L13 | One assignment row per consultant and project. A consultant whose assignment ended cannot be assigned to the same project again; the request returns a conflict. |
+| L14 | Changing a project's dates does not re-check timesheets that already have entries outside the new dates. |
+| L15 | The grid's live total is calculated in the browser and shows invalid values as they are typed; the server parses and checks every value again on save. A browser with JavaScript off still works, without the live total. |
+| L16 | Recording time starts from the consultant's current and upcoming assignments (A22). A timesheet for a past week on an assignment that has since ended cannot be started from the UI. |
+| L17 | `createsuperuser` is Django's own command and bypasses the user service, so it records no audit event. `seed_demo` creates its Administrator through the service. |
 
 ## Production improvements
 
@@ -52,7 +64,7 @@ Companion to [PLAN.md](PLAN.md). The README summarises this file.
 | API versioning | Keep `/api/v1/` stable; publish `/api/v2/` alongside it for breaking changes, with a deprecation window; OpenAPI schema diff checked in CI. |
 | MCP | For a remote (HTTP) MCP server, OAuth 2.1 as the MCP specification requires; scoped tokens per agent. |
 | Accounts | Forced password change, invite-by-email, single sign-on (SSO), multi-factor authentication (MFA). |
-| Audit | Login, logout and failed-login events; export to a write-once store. |
+| Audit | Login, logout and failed-login events; export to a write-once store; revoke `UPDATE` and `DELETE` on the audit table from the application's database role. |
 | Timesheets | One weekly timesheet across all projects with per-line approval routing; period close; reopen by admin with audit; delegated approvers. Move the transition table to a state-machine library (for example viewflow's FSM) once states and side effects grow. |
 | Project lifecycle | Replace `is_active` with PROPOSED → ACTIVE → ON_HOLD → CLOSED, with rules such as no timesheets while on hold and close only when nothing is pending. |
 | User lifecycle | Replace `is_active` with INVITED → ACTIVE → SUSPENDED → OFFBOARDED, tied to invite-by-email and single sign-on (SSO) provisioning. |

@@ -2,7 +2,104 @@
 
 A small Django application for a consulting firm. Administrators manage consultants and projects, Project Managers assign consultants and approve timesheets, and Consultants submit weekly timesheets. A server-rendered UI serves people; a versioned REST API serves integrations.
 
-> Setup, run, test, sample accounts and architecture sections are added as the build progresses.
+> Test, sample accounts and architecture sections are added as the build progresses.
+
+## Getting started
+
+### Prerequisites
+
+| Tool | Version | Used for |
+|---|---|---|
+| Python | 3.12 | The application |
+| Docker with Docker Compose | Any recent | Local PostgreSQL |
+
+Any PostgreSQL 17 server works in place of Docker; point the `POSTGRES_*` settings in `.env` at it.
+
+### Setup
+
+```bash
+git clone <repository-url>
+cd <repository-folder>
+python3.12 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+pre-commit install
+cp .env.example .env
+```
+
+Then edit `.env`:
+
+- `DJANGO_SECRET_KEY`: any long random string. One way to make one:
+  `python -c "import secrets; print(secrets.token_urlsafe(50))"`
+- `POSTGRES_PASSWORD`: any password for your local database.
+
+All settings are read from environment variables; `.env` is only a convenience for local development and is ignored by git.
+
+| Variable | Required | Default | Purpose |
+|---|---|---|---|
+| `DJANGO_SECRET_KEY` | Yes | — | Signing key |
+| `DJANGO_DEBUG` | No | `false` | Debug mode |
+| `DJANGO_ALLOWED_HOSTS` | No | `localhost,127.0.0.1` | Comma-separated host names |
+| `DJANGO_TIME_ZONE` | No | `UTC` | Time zone for week boundaries and "today" |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Yes | — | Database name and credentials |
+| `POSTGRES_HOST`, `POSTGRES_PORT` | No | `localhost`, `5432` | Database address |
+
+### Database
+
+PostgreSQL is the only supported database.
+
+```bash
+docker compose up -d db
+python manage.py migrate
+```
+
+`docker compose` reads the same `.env` file, so Django and the container share one set of credentials. Data persists in the `postgres-data` volume; `docker compose down -v` deletes it.
+
+### Sample data
+
+Set `DEMO_PASSWORD` in `.env` (at least 8 characters, not a common password), then:
+
+```bash
+python manage.py seed_demo
+```
+
+Every demo account uses that password. Running the command again changes nothing.
+
+| Username | Role | Has |
+|---|---|---|
+| `admin.alex` | Administrator, also superuser | Every project; the read-only Django admin |
+| `pm.priya` | Project Manager | APOLLO and BOREAL; two timesheets awaiting a decision |
+| `pm.ben` | Project Manager | CASCADE; one timesheet awaiting a decision |
+| `consultant.chen` | Consultant | APOLLO and BOREAL; approved, submitted, rejected and draft timesheets |
+| `consultant.dana` | Consultant | APOLLO; a timesheet rejected, resubmitted and approved |
+| `consultant.eli` | Consultant | CASCADE, and an ended BOREAL assignment with approved history |
+| `consultant.fay` | Consultant | CASCADE; approved and submitted timesheets |
+
+The seed goes through the same services as the UI, so every record passes the business rules and has audit events with channel `CLI`. Dates are relative to the current week. Audit times are the time the command ran.
+
+To start without sample data, create an Administrator with `python manage.py createsuperuser` instead.
+
+### Run
+
+```bash
+python manage.py runserver
+```
+
+| URL | What it is |
+|---|---|
+| http://localhost:8000/ | The application. Signs you in, then opens your role's home page. |
+| http://localhost:8000/django-admin/ | Read-only Django admin, superusers only (ADR 0008) |
+
+### Pages by role
+
+| Role | Home page | Pages |
+|---|---|---|
+| Consultant | My timesheets | Assigned projects and own timesheets; weekly grid (Monday to Sunday, durations such as `8h` or `4h30m`, live total); timesheet detail with status history; submit, resubmit, delete a draft |
+| Project Manager | Approvals | Submitted timesheets on own projects, oldest first; approve, or reject with a reason; own projects with assignments and timesheets filtered by status and week; assign a consultant or set an assignment's end date |
+| Administrator | Projects | Every project; create and edit projects, set the Project Manager, deactivate; assignments as for a Project Manager |
+| Everyone | | Log in, log out, change password |
+
+A superuser always has the Administrator role.
 
 ## Documentation
 
@@ -10,6 +107,7 @@ A small Django application for a consulting firm. Administrators manage consulta
 |---|---|
 | [docs/PLAN.md](docs/PLAN.md) | Scope, roles, data model, business rules, API, tests, CI, build order |
 | [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md) | Business assumptions, known limitations, production improvements |
+| [docs/ERD.md](docs/ERD.md) | Entity relationship diagram, constraints, delete behaviour and indexes |
 | [docs/adr/](docs/adr/) | Architecture decision records |
 | [CONTEXT.md](CONTEXT.md) | Domain glossary |
 | [AGENTS.md](AGENTS.md) | Instructions for AI coding assistants |
@@ -67,6 +165,7 @@ The `api` app holds serializers, API views, permission classes and the exception
 - Functions and methods are named `verb_noun` wherever possible: `submit_timesheet`, `parse_duration`, `record_event`, `list_pending_timesheets`, `format_duration`.
 - Services take keyword-only arguments, actor first: `submit_timesheet(*, actor, timesheet, channel)`. They raise domain exceptions and never return HTTP responses.
 - Booleans read as a question: `is_active`, `has_pending_timesheets`, `can_approve`.
+- A leading underscore marks a module-private helper that other modules must not import, such as the regular-expression pieces in `timesheets/durations.py`. Everything without one is part of the module's interface.
 - No magic strings or numbers. A fixed set of values is an enum (`TimesheetStatus.SUBMITTED`, `AuditEventType.TIMESHEET_APPROVED`, `ErrorCode.DUPLICATE_TIMESHEET`); any other repeated or meaningful literal is a module-level `UPPER_SNAKE_CASE` constant (`MINUTES_PER_WORKDAY = 480`, `MAX_MINUTES_PER_DAY = 1440`). Constants live in the module that owns the concept; shared ones in that app's `constants.py`.
 - URL names are namespaced: `timesheets:detail`.
 - Audit event types are `entity.past_tense_verb`: `timesheet.approved`.

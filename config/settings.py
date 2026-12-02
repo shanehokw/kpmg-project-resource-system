@@ -1,0 +1,128 @@
+"""Django settings.
+
+Every deployment-specific value comes from environment variables. For local
+development they are loaded from a `.env` file at the repository root; see
+`.env.example` for the full list.
+"""
+
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+from config.env import read_env_bool, read_env_list, read_env_str
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+load_dotenv(BASE_DIR / ".env")
+
+
+# Security
+
+SECRET_KEY = read_env_str("DJANGO_SECRET_KEY")
+DEBUG = read_env_bool("DJANGO_DEBUG", default=False)
+ALLOWED_HOSTS = read_env_list(
+    "DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"]
+)
+
+
+# Applications
+
+INSTALLED_APPS = [
+    # Superuser-only, read-only Django admin (ADR 0008)
+    "core.apps.CoreAdminConfig",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    # Project apps
+    "core",
+    "accounts",
+    "projects",
+    "timesheets",
+    "audit",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Every page needs a signed-in user unless marked @login_not_required.
+    "django.contrib.auth.middleware.LoginRequiredMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    # Turns NotFound and NotAllowed from services into 404 and 403 (ADR 0006).
+    "core.middleware.DomainErrorMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [BASE_DIR / "templates"],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = "config.wsgi.application"
+
+
+# Database: PostgreSQL only
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": read_env_str("POSTGRES_DB"),
+        "USER": read_env_str("POSTGRES_USER"),
+        "PASSWORD": read_env_str("POSTGRES_PASSWORD"),
+        "HOST": read_env_str("POSTGRES_HOST", default="localhost"),
+        "PORT": read_env_str("POSTGRES_PORT", default="5432"),
+    }
+}
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+
+# Authentication
+
+AUTH_USER_MODEL = "accounts.User"
+
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "home"
+LOGOUT_REDIRECT_URL = "login"
+
+PASSWORD_VALIDATION_MODULE = "django.contrib.auth.password_validation"
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": f"{PASSWORD_VALIDATION_MODULE}.{validator}"}
+    for validator in (
+        "UserAttributeSimilarityValidator",
+        "MinimumLengthValidator",
+        "CommonPasswordValidator",
+        "NumericPasswordValidator",
+    )
+]
+
+
+# Internationalisation and time
+# Week boundaries and "today" are computed in TIME_ZONE (docs/ASSUMPTIONS.md, A18).
+
+LANGUAGE_CODE = "en-us"
+TIME_ZONE = read_env_str("DJANGO_TIME_ZONE", default="UTC")
+USE_I18N = True
+USE_TZ = True
+
+
+# Static files
+
+STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"

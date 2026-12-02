@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}My timesheets{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">My timesheets</h1>
+  <a class="btn btn-primary" href="{% url 'timesheets:new' %}">Record time</a>
+</div>
+
+<h2 class="h5">Assigned projects</h2>
+{% if assigned_projects %}
+  <div class="row row-cols-1 row-cols-md-3 g-3 mb-4">
+    {% for project in assigned_projects %}
+      <div class="col">
+        <div class="card h-100 shadow-sm">
+          <div class="card-body">
+            <div class="font-monospace small text-body-secondary">{{ project.code }}</div>
+            <h3 class="h6 card-title">{{ project.name }}</h3>
+            <p class="card-text small mb-2">{{ project.client }} · PM {{ project.manager.get_full_name|default:project.manager.username }}</p>
+            <a class="btn btn-sm btn-outline-primary" href="{% url 'timesheets:new' %}?project={{ project.pk }}&amp;week={{ current_week_start|date:"Y-m-d" }}">Record this week</a>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <p class="text-body-secondary mb-4">You have no current assignments.</p>
+{% endif %}
+
+<h2 class="h5">Timesheets</h2>
+{% include "timesheets/includes/timesheet_table.html" with timesheets=page.object_list show_project=True empty_text="You have not recorded any time yet." %}
+{% include "includes/pagination.html" %}
+{% endblock %}

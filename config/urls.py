@@ -1,0 +1,36 @@
+"""Root URL configuration.
+
+Django admin is mounted at /django-admin/ as a read-only operations tool for
+superusers (ADR 0008); business administrators use the application's own views.
+"""
+
+from django.contrib import admin
+from django.contrib.auth import views as auth_views
+from django.urls import include, path
+
+from core.views import show_home
+
+# Django's own views, with templates in templates/registration/. Password reset
+# by email is left out: the system sends no email (docs/ASSUMPTIONS.md).
+account_patterns = [
+    path("login/", auth_views.LoginView.as_view(), name="login"),
+    path("logout/", auth_views.LogoutView.as_view(), name="logout"),
+    path(
+        "password/",
+        auth_views.PasswordChangeView.as_view(),
+        name="password_change",
+    ),
+    path(
+        "password/done/",
+        auth_views.PasswordChangeDoneView.as_view(),
+        name="password_change_done",
+    ),
+]
+
+urlpatterns = [
+    path("", show_home, name="home"),
+    path("accounts/", include(account_patterns)),
+    path("projects/", include("projects.urls")),
+    path("timesheets/", include("timesheets.urls")),
+    path("django-admin/", admin.site.urls),
+]
