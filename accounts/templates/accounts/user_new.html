@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}New user{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-8 col-lg-6">
+    <h1 class="h3 mb-3">New user</h1>
+    <form method="post" class="card card-body shadow-sm">
+      {% csrf_token %}
+      {% include "includes/form.html" %}
+      <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary">Create user</button>
+        <a class="btn btn-link" href="{% url 'accounts:list' %}">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

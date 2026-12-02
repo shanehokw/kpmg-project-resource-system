@@ -6,6 +6,7 @@ JSON. Domain errors become the error body in `api.exceptions`.
 """
 
 from django.contrib.auth.decorators import login_not_required
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -16,20 +17,36 @@ from api.permissions import (
     IsProjectManager,
     IsProjectManagerOrAdministrator,
 )
+from api.schema import (
+    COMMON_ERRORS,
+    CONFLICT,
+    INVALID_INPUT,
+    NOT_FOUND,
+    PAGE_PARAMETERS,
+    PaginatedTimesheetSerializer,
+)
 from api.serializers import (
     ProjectSerializer,
     RejectionSerializer,
+    StatusFilterSerializer,
     TimesheetCreateSerializer,
     TimesheetFilterSerializer,
     TimesheetSerializer,
+    TimesheetUpdateSerializer,
 )
 from audit.models import AuditChannel
 from projects.selectors import get_project_for_user, list_assigned_projects
 from timesheets import services
 from timesheets.models import Timesheet
-from timesheets.selectors import get_timesheet_for_user, list_project_timesheets
+from timesheets.selectors import (
+    get_timesheet_for_user,
+    list_consultant_timesheets,
+    list_project_timesheets,
+)
 
 CHANNEL = AuditChannel.API
+CONSULTANT_TAG = "Consultant"
+PROJECT_MANAGER_TAG = "Project Manager"
 
 
 class ApiView(APIView):
@@ -50,11 +67,21 @@ def _serialize_timesheet(request, timesheet: Timesheet) -> dict:
     return TimesheetSerializer(timesheet).data
 
 
+def _paginate(request, view: APIView, timesheets) -> Response:
+    paginator = StandardPagination()
+    page = paginator.paginate_queryset(timesheets, request, view=view)
+    return paginator.get_paginated_response(TimesheetSerializer(page, many=True).data)
+
+
 class MyProjectsView(ApiView):
     """GET /me/projects/: the consultant's active, current or upcoming projects."""
 
     permission_classes = [IsConsultant]
 
+    @extend_schema(
+        tags=[CONSULTANT_TAG],
+        responses={200: ProjectSerializer(many=True), **COMMON_ERRORS},
+    )
     def get(self, request):
         projects = list_assigned_projects(consultant=request.user)
         return Response(ProjectSerializer(projects, many=True).data)
@@ -65,6 +92,16 @@ class TimesheetCreateView(ApiView):
 
     permission_classes = [IsConsultant]
 
+    @extend_schema(
+        tags=[CONSULTANT_TAG],
+        request=TimesheetCreateSerializer,
+        responses={
+            201: TimesheetSerializer,
+            400: INVALID_INPUT,
+            409: CONFLICT,
+            **COMMON_ERRORS,
+        },
+    )
     def post(self, request):
         serializer = TimesheetCreateSerializer(data=request.data, user=request.user)
         serializer.is_valid(raise_exception=True)
@@ -81,11 +118,78 @@ class TimesheetCreateView(ApiView):
         )
 
 
+class MyTimesheetsView(ApiView):
+    """GET /me/timesheets/?status=: the consultant's own timesheets, paginated."""
+
+    permission_classes = [IsConsultant]
+
+    @extend_schema(
+        tags=[CONSULTANT_TAG],
+        parameters=[StatusFilterSerializer, *PAGE_PARAMETERS],
+        responses={
+            200: PaginatedTimesheetSerializer,
+            400: INVALID_INPUT,
+            **COMMON_ERRORS,
+        },
+    )
+    def get(self, request):
+        filters = StatusFilterSerializer(data=request.query_params)
+        filters.is_valid(raise_exception=True)
+        timesheets = list_consultant_timesheets(
+            consultant=request.user, status=filters.validated_data.get("status")
+        )
+        return _paginate(request, self, timesheets)
+
+
+class TimesheetUpdateView(ApiView):
+    """PUT /timesheets/{id}/: replace a DRAFT or REJECTED timesheet's entries.
+
+    Submits by default, so a client fixes a rejected timesheet and resubmits
+    it in one call, using the ID from a 409 or from GET /me/timesheets/.
+    """
+
+    permission_classes = [IsConsultant]
+
+    @extend_schema(
+        tags=[CONSULTANT_TAG],
+        request=TimesheetUpdateSerializer,
+        responses={
+            200: TimesheetSerializer,
+            400: INVALID_INPUT,
+            404: NOT_FOUND,
+            409: CONFLICT,
+            **COMMON_ERRORS,
+        },
+    )
+    def put(self, request, timesheet_id: int):
+        timesheet = get_timesheet_for_user(user=request.user, timesheet_id=timesheet_id)
+        serializer = TimesheetUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        timesheet = services.update_timesheet(
+            actor=request.user,
+            timesheet=timesheet,
+            entries=serializer.list_entries(),
+            submit=serializer.validated_data["submit"],
+            channel=CHANNEL,
+        )
+        return Response(_serialize_timesheet(request, timesheet))
+
+
 class ProjectTimesheetsView(ApiView):
     """GET /projects/{id}/timesheets/?status=&week_start=: paginated."""
 
     permission_classes = [IsProjectManagerOrAdministrator]
 
+    @extend_schema(
+        tags=[PROJECT_MANAGER_TAG],
+        parameters=[TimesheetFilterSerializer, *PAGE_PARAMETERS],
+        responses={
+            200: PaginatedTimesheetSerializer,
+            400: INVALID_INPUT,
+            404: NOT_FOUND,
+            **COMMON_ERRORS,
+        },
+    )
     def get(self, request, project_id: int):
         project = get_project_for_user(user=request.user, project_id=project_id)
         filters = TimesheetFilterSerializer(data=request.query_params)
@@ -96,11 +200,7 @@ class ProjectTimesheetsView(ApiView):
             status=filters.validated_data.get("status"),
             week_start=filters.validated_data.get("week_start"),
         )
-        paginator = StandardPagination()
-        page = paginator.paginate_queryset(timesheets, request, view=self)
-        return paginator.get_paginated_response(
-            TimesheetSerializer(page, many=True).data
-        )
+        return _paginate(request, self, timesheets)
 
 
 class TimesheetApproveView(ApiView):
@@ -108,6 +208,16 @@ class TimesheetApproveView(ApiView):
 
     permission_classes = [IsProjectManager]
 
+    @extend_schema(
+        tags=[PROJECT_MANAGER_TAG],
+        request=None,
+        responses={
+            200: TimesheetSerializer,
+            404: NOT_FOUND,
+            409: CONFLICT,
+            **COMMON_ERRORS,
+        },
+    )
     def post(self, request, timesheet_id: int):
         timesheet = get_timesheet_for_user(user=request.user, timesheet_id=timesheet_id)
         timesheet = services.approve_timesheet(
@@ -121,6 +231,17 @@ class TimesheetRejectView(ApiView):
 
     permission_classes = [IsProjectManager]
 
+    @extend_schema(
+        tags=[PROJECT_MANAGER_TAG],
+        request=RejectionSerializer,
+        responses={
+            200: TimesheetSerializer,
+            400: INVALID_INPUT,
+            404: NOT_FOUND,
+            409: CONFLICT,
+            **COMMON_ERRORS,
+        },
+    )
     def post(self, request, timesheet_id: int):
         timesheet = get_timesheet_for_user(user=request.user, timesheet_id=timesheet_id)
         serializer = RejectionSerializer(data=request.data)

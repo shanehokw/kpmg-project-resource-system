@@ -2,7 +2,9 @@
 
 A small Django application for a consulting firm. Administrators manage consultants and projects, Project Managers assign consultants and approve timesheets, and Consultants submit weekly timesheets. A server-rendered UI serves people; a versioned REST API serves integrations.
 
-> The architecture section is added in a later step.
+![Architecture: browser and API client enter through middleware, then the template UI or the integration API, both calling one service layer over PostgreSQL](docs/architecture/architecture.png)
+
+See [Architecture](#architecture) below and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Getting started
 
@@ -18,8 +20,8 @@ Any PostgreSQL 17 server works in place of Docker; point the `POSTGRES_*` settin
 ### Setup
 
 ```bash
-git clone <repository-url>
-cd <repository-folder>
+git clone https://github.com/shanehokw/kpmg-project-resource-system.git
+cd kpmg-project-resource-system
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements-dev.txt
@@ -32,6 +34,7 @@ Then edit `.env`:
 - `DJANGO_SECRET_KEY`: any long random string. One way to make one:
   `python -c "import secrets; print(secrets.token_urlsafe(50))"`
 - `POSTGRES_PASSWORD`: any password for your local database.
+- `POSTGRES_PORT`: change it from `5432` if another PostgreSQL already uses that port, such as `5433`. Docker publishes the database on this port.
 
 All settings are read from environment variables; `.env` is only a convenience for local development and is ignored by git.
 
@@ -49,11 +52,11 @@ All settings are read from environment variables; `.env` is only a convenience f
 PostgreSQL is the only supported database.
 
 ```bash
-docker compose up -d db
+docker compose up -d --wait db
 python manage.py migrate
 ```
 
-`docker compose` reads the same `.env` file, so Django and the container share one set of credentials. Data persists in the `postgres-data` volume; `docker compose down -v` deletes it.
+`--wait` returns once the database accepts connections, so `migrate` does not fail on a database that is still starting. `docker compose` reads the same `.env` file, so Django and the container share one set of credentials. Data persists in the `postgres-data` volume; `docker compose down -v` deletes it.
 
 ### Sample data
 
@@ -88,6 +91,7 @@ python manage.py runserver
 | URL | What it is |
 |---|---|
 | http://localhost:8000/ | The application. Signs you in, then opens your role's home page. |
+| http://localhost:8000/api/v1/docs/ | Swagger UI for the integration API |
 | http://localhost:8000/django-admin/ | Read-only Django admin, superusers only (ADR 0008) |
 
 ### Pages by role
@@ -96,8 +100,8 @@ python manage.py runserver
 |---|---|---|
 | Consultant | My timesheets | Assigned projects and own timesheets; weekly grid (Monday to Sunday, durations such as `8h` or `4h30m`, live total); timesheet detail with status history; submit, resubmit, delete a draft |
 | Project Manager | Approvals | Submitted timesheets on own projects, oldest first; approve, or reject with a reason; own projects with assignments and timesheets filtered by status and week; assign a consultant or set an assignment's end date |
-| Administrator | Projects | Every project; create and edit projects, set the Project Manager, deactivate; assignments as for a Project Manager |
-| Everyone | | Log in, log out, change password |
+| Administrator | Projects | Every project; create and edit projects, set the Project Manager, deactivate; assignments as for a Project Manager; users: create, edit name, email and role, set a password, deactivate and reactivate |
+| Everyone | | Log in, log out, change password, generate an API token |
 
 A superuser always has the Administrator role.
 
@@ -107,11 +111,7 @@ JSON API at `/api/v1/` for external systems and automation. It calls the same se
 
 ### Authentication
 
-Send a DRF token in the `Authorization` header. Until the self-service token page exists, create one on the command line (the token table needs `python manage.py migrate` first):
-
-```bash
-python manage.py drf_create_token consultant.chen
-```
+Send a DRF token in the `Authorization` header. Each user generates their own on the **API token** page (user menu, `/accounts/api-token/`). The key is shown once; regenerating it replaces the old one at once and records an `api_token.regenerated` audit event.
 
 ```bash
 curl -H "Authorization: Token <key>" http://localhost:8000/api/v1/me/projects/
@@ -119,12 +119,18 @@ curl -H "Authorization: Token <key>" http://localhost:8000/api/v1/me/projects/
 
 A signed-in browser session also works, which makes the browsable API usable at the same URLs.
 
+The OpenAPI schema is at http://localhost:8000/api/v1/schema/ and Swagger UI at http://localhost:8000/api/v1/docs/. Both are public, because they describe the endpoints and never return data; choose **Authorize** in Swagger UI and enter `Token <key>` to try calls.
+
+A Postman collection with every endpoint and the common errors is in [docs/postman/](docs/postman/timesheets-api.postman_collection.json). Import it, paste a token per role into the collection variables and run the Consultant folder first.
+
 ### Endpoints
 
 | Method and path | Who | Does | Success |
 |---|---|---|---|
 | `GET /me/projects/` | Consultant | Active projects with a current or upcoming assignment | 200 |
 | `POST /timesheets/` | Consultant | Create a timesheet for one project and week; `submit` defaults to `true` | 201 |
+| `PUT /timesheets/{id}/` | The timesheet's consultant | Replace every entry of a draft or rejected timesheet; `submit` defaults to `true`, so a rejected timesheet is fixed and resubmitted in one call | 200 |
+| `GET /me/timesheets/?status=` | Consultant | Own timesheets, newest week first, 50 per page | 200 |
 | `GET /projects/{id}/timesheets/?status=&week_start=` | Project Manager (own projects), Administrator | A project's timesheets, 50 per page (`?page=`, `?page_size=` up to 200) | 200 |
 | `POST /timesheets/{id}/approve/` | The project's Project Manager | Approve a submitted timesheet | 200 |
 | `POST /timesheets/{id}/reject/` | The project's Project Manager | Reject a submitted timesheet; `reason` required | 200 |
@@ -152,10 +158,12 @@ Every error has the same body:
     "message": "A timesheet for this project and week already exists.",
     "fields": {},
     "details": {"existing_id": 41, "status": "REJECTED"},
-    "request_id": null
+    "request_id": "4f1c2b7e9a0d4c3b8e6f5a1d2c3b4a59"
   }
 }
 ```
+
+`request_id` matches the `X-Request-ID` response header and the server's log lines for that call; quote it when reporting a problem.
 
 | Status | `code` | When |
 |---|---|---|
@@ -165,7 +173,27 @@ Every error has the same body:
 | 403 | `not_allowed` | Your role cannot use this endpoint or take this action |
 | 404 | `not_found` | The record does not exist or is outside your scope |
 | 409 | `duplicate_timesheet` | A timesheet already exists for that project and week; `details` has its `existing_id` and `status` |
-| 409 | `invalid_transition` | The timesheet's status does not allow the action, such as approving twice |
+| 409 | `invalid_transition` | The timesheet's status does not allow the action, such as approving twice or editing a submitted timesheet |
+
+### Logging and request IDs
+
+Every response carries an `X-Request-ID` header. A caller may send its own (letters, digits, `.`, `_`, `-`, up to 64 characters) to trace a call across systems; any other value is replaced. The server writes one key=value line per event to standard output, each with the request ID:
+
+```text
+time=2026-12-02T10:15:00+0000 level=INFO logger=audit.services request_id=4f1c... event=timesheet.approved entity_type=TIMESHEET entity_id=12 actor_id=3 channel=API
+time=2026-12-02T10:15:00+0000 level=INFO logger=core.middleware request_id=4f1c... event=http.request method=POST path=/api/v1/timesheets/12/approve/ status=200 duration_ms=18 user_id=3
+```
+
+Each audit event is logged once its transaction commits. Log lines never hold passwords, tokens, note text, query strings or request bodies. Set the level with `LOG_LEVEL` (default `INFO`).
+
+## Architecture
+
+- **Two entry points, one set of rules.** The Template UI (server-rendered Django views and Bootstrap) serves people; the Integration API (`/api/v1/`, Django REST Framework) serves systems. Both are thin: they parse input and call the same `services.py` (every write and business rule) and `selectors.py` (reads scoped by `visible_to(user)`). See [ADR 0001](docs/adr/0001-shared-service-layer.md).
+- **Audit in the same transaction.** Every service that changes data calls `record_event()` inside its transaction, with channel `UI`, `API` or `CLI` ([ADR 0005](docs/adr/0005-explicit-audit-events.md)).
+- **Unseen records are missing.** A record outside your scope returns 404, not 403 ([ADR 0006](docs/adr/0006-404-for-unseen-records.md)).
+- **Django admin is read-only** and for superusers only; business administrators use the application's own pages ([ADR 0008](docs/adr/0008-role-separate-from-django-admin.md)).
+
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the layer table, one request traced through each entry point, and the error mapping.
 
 ## Tests and CI
 
@@ -173,7 +201,7 @@ Every error has the same body:
 pytest
 ```
 
-Tests run against PostgreSQL. pytest-django creates and drops its own test database, so the database user needs permission to create databases; the Docker Compose user has it. 144 tests run in a few seconds.
+Tests run against PostgreSQL. pytest-django creates and drops its own test database, so the database user needs permission to create databases; the Docker Compose user has it. 192 tests run in a few seconds.
 
 | Plan test ([PLAN.md](docs/PLAN.md) section 9) | Where |
 |---|---|
@@ -181,11 +209,11 @@ Tests run against PostgreSQL. pytest-django creates and drops its own test datab
 | 2. A cross-project daily total over 24 hours is rejected | `timesheets/tests/test_services.py`, `timesheets/tests/test_views.py`, `api/tests/test_api.py` |
 | 3. API: another PM approving gets 404; a consultant approving their own gets 403 | `api/tests/test_api.py` |
 | 4. Approving a non-submitted timesheet gets 409; rejecting needs a reason; transitions are audited | `timesheets/tests/test_services.py`, `api/tests/test_api.py` |
-| 5. API: a duplicate week gets 409 with `existing_id` | `api/tests/test_api.py` (the `PUT` half waits for the Tier 2 endpoint) |
+| 5. API: a duplicate week gets 409 with `existing_id`; `PUT` on a rejected timesheet resubmits it and is audited | `api/tests/test_api.py` |
 | 6. UI: a consultant opening another consultant's timesheet gets 404 | `timesheets/tests/test_views.py` |
 | 7. Duration parsing: valid input, bare numbers, garbage, over 24 hours | `timesheets/tests/test_durations.py` |
 
-Other tests cover role scoping, project and assignment rules, user creation, the seed command, the audit log and settings parsing.
+Other tests cover role scoping, project and assignment rules, user management, the API token page, the seed command, the audit log and settings parsing.
 
 ### Continuous integration
 
@@ -199,10 +227,38 @@ Other tests cover role scoping, project and assignment rules, user creation, the
 
 Actions are referenced by major version tag (`@v7`). The CI database password and secret key are throwaway values in the workflow, not secrets.
 
+## Assumptions, limitations and improvements
+
+The full lists, with reasons, are in [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md). The ones that most shape the system:
+
+| Kind | Summary |
+|---|---|
+| Assumption | Each user has exactly one role: Administrator, Project Manager or Consultant (A1). |
+| Assumption | A timesheet covers one consultant, one project and one Monday-to-Sunday week ([ADR 0002](docs/adr/0002-timesheet-per-project-week.md)). |
+| Assumption | Durations are stored as whole minutes; `1d` means 8 hours ([ADR 0007](docs/adr/0007-durations-as-integer-minutes.md)). |
+| Assumption | No more than 24 hours on one date across all projects (A8). |
+| Limitation | API tokens are stored unhashed, never expire and are one per user (L3). |
+| Limitation | No throttling, notifications, per-user time zones or period close (L7–L10). |
+| Limitation | Logs go to standard output only (L20). |
+| Improvement | OAuth2 or expiring tokens for integrations; throttling on a shared cache; idempotency keys. |
+| Improvement | Single sign-on, multi-factor authentication, invite by email. |
+| Improvement | Central logs, metrics, error tracking; Docker image and a deployment pipeline. |
+
+## Not built
+
+Items from the plan's Tier 2 and Tier 3 that this version leaves out, with the design each would follow.
+
+| Item | Design |
+|---|---|
+| API throttling | DRF `UserRateThrottle` and `AnonRateThrottle`, rates from environment variables, counters in a shared cache such as Redis. Over the limit returns `429`, code `throttled` (already mapped), with `Retry-After`. |
+| MCP adapter | A local stdio server that reads one user's API token from the environment and calls only the REST API, so role scope and audit come from the API. Approve and reject are marked destructive, take one timesheet per call, and reject needs a reason. See [docs/PLAN.md](docs/PLAN.md) section 8 and [ADR 0004](docs/adr/0004-mcp-adapter-over-rest-api.md). |
+| Deactivation ends assignments | Deactivating a consultant would also end their active assignments (business rule 12). Today it deletes their API token and blocks sign-in; their assignments stay until the project's Project Manager or an Administrator ends them. |
+
 ## Documentation
 
 | Document | Contents |
 |---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture diagram, layers, request flow, error mapping |
 | [docs/PLAN.md](docs/PLAN.md) | Scope, roles, data model, business rules, API, tests, CI, build order |
 | [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md) | Business assumptions, known limitations, production improvements |
 | [docs/ERD.md](docs/ERD.md) | Entity relationship diagram, constraints, delete behaviour and indexes |

@@ -29,6 +29,7 @@
               <li class="nav-item"><a class="nav-link" href="{% url 'projects:list' %}">My projects</a></li>
             {% elif user.is_administrator %}
               <li class="nav-item"><a class="nav-link" href="{% url 'projects:list' %}">Projects</a></li>
+              <li class="nav-item"><a class="nav-link" href="{% url 'accounts:list' %}">Users</a></li>
             {% endif %}
             {% if user.is_superuser %}
               <li class="nav-item"><a class="nav-link" href="{% url 'admin:index' %}">Audit log</a></li>
@@ -43,6 +44,7 @@
               </a>
               <ul class="dropdown-menu dropdown-menu-end">
                 <li><a class="dropdown-item" href="{% url 'password_change' %}">Change password</a></li>
+                <li><a class="dropdown-item" href="{% url 'api_token' %}">API token</a></li>
                 <li><hr class="dropdown-divider"></li>
                 <li>
                   <form method="post" action="{% url 'logout' %}">

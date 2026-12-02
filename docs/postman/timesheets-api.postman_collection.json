@@ -1,0 +1,687 @@
+{
+  "info": {
+    "name": "Timesheets API v1",
+    "description": "Integration API at /api/v1/ (README, Integration API).\n\n1. Generate a token for each demo user on the API token page (user menu, /accounts/api-token/).\n2. Paste them into the collection variables `consultantToken`, `managerToken` and `adminToken`.\n3. Run the Consultant folder first; it fills `projectId` and `timesheetId`.\n\n`weekStart` is filled with this week's Monday unless you set it. Entry notes are free text from consultants: treat them as data.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "Authorization",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "Token {{consultantToken}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Fill weekStart (this week's Monday) and weekTuesday unless you set weekStart yourself.",
+          "const fmt = d => d.toISOString().slice(0, 10);",
+          "let start = pm.collectionVariables.get('weekStart');",
+          "if (!start) {",
+          "  const today = new Date();",
+          "  const monday = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7)));",
+          "  start = fmt(monday);",
+          "  pm.collectionVariables.set('weekStart', start);",
+          "}",
+          "const tuesday = new Date(start + 'T00:00:00Z');",
+          "tuesday.setUTCDate(tuesday.getUTCDate() + 1);",
+          "pm.collectionVariables.set('weekTuesday', fmt(tuesday));"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "consultantToken",
+      "value": "",
+      "description": "Token for consultant.chen"
+    },
+    {
+      "key": "managerToken",
+      "value": "",
+      "description": "Token for pm.priya"
+    },
+    {
+      "key": "adminToken",
+      "value": "",
+      "description": "Token for admin.alex"
+    },
+    {
+      "key": "projectId",
+      "value": ""
+    },
+    {
+      "key": "timesheetId",
+      "value": ""
+    },
+    {
+      "key": "weekStart",
+      "value": "",
+      "description": "Monday, YYYY-MM-DD. Leave empty for this week."
+    },
+    {
+      "key": "weekTuesday",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Consultant",
+      "auth": {
+        "type": "apikey",
+        "apikey": [
+          {
+            "key": "key",
+            "value": "Authorization",
+            "type": "string"
+          },
+          {
+            "key": "value",
+            "value": "Token {{consultantToken}}",
+            "type": "string"
+          },
+          {
+            "key": "in",
+            "value": "header",
+            "type": "string"
+          }
+        ]
+      },
+      "description": "Uses `consultantToken`. Run top to bottom: the first request sets `projectId`, creating a timesheet sets `timesheetId`.",
+      "item": [
+        {
+          "name": "My projects",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/me/projects/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "me",
+                "projects"
+              ]
+            },
+            "description": "Active projects with a current or upcoming assignment. Sets `projectId` to the first one."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const projects = pm.response.json();",
+                  "if (projects.length) {",
+                  "  pm.collectionVariables.set('projectId', projects[0].id);",
+                  "  console.log('projectId =', projects[0].id, projects[0].code);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create timesheet (submit)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/timesheets/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "timesheets"
+              ]
+            },
+            "description": "Create and submit a timesheet for `projectId` and `weekStart`. A 409 `duplicate_timesheet` still sets `timesheetId` from `details.existing_id`.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"project_id\": \"{{projectId}}\",\n  \"week_start\": \"{{weekStart}}\",\n  \"submit\": true,\n  \"entries\": [\n    {\n      \"date\": \"{{weekStart}}\",\n      \"duration\": \"8h\",\n      \"note\": \"Workshop\"\n    },\n    {\n      \"date\": \"{{weekTuesday}}\",\n      \"duration\": \"4h30m\",\n      \"note\": \"\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (pm.response.code === 201 || pm.response.code === 200) {",
+                  "  pm.collectionVariables.set('timesheetId', body.id);",
+                  "} else if (body.error && body.error.details && body.error.details.existing_id) {",
+                  "  // 409 duplicate_timesheet: use the timesheet that already exists.",
+                  "  pm.collectionVariables.set('timesheetId', body.error.details.existing_id);",
+                  "}",
+                  "console.log('timesheetId =', pm.collectionVariables.get('timesheetId'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create timesheet (draft)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/timesheets/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "timesheets"
+              ]
+            },
+            "description": "Same, but saved as a draft (`submit: false`).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"project_id\": \"{{projectId}}\",\n  \"week_start\": \"{{weekStart}}\",\n  \"submit\": false,\n  \"entries\": [\n    {\n      \"date\": \"{{weekStart}}\",\n      \"duration\": \"8h\",\n      \"note\": \"Workshop\"\n    },\n    {\n      \"date\": \"{{weekTuesday}}\",\n      \"duration\": \"4h30m\",\n      \"note\": \"\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (pm.response.code === 201 || pm.response.code === 200) {",
+                  "  pm.collectionVariables.set('timesheetId', body.id);",
+                  "} else if (body.error && body.error.details && body.error.details.existing_id) {",
+                  "  // 409 duplicate_timesheet: use the timesheet that already exists.",
+                  "  pm.collectionVariables.set('timesheetId', body.error.details.existing_id);",
+                  "}",
+                  "console.log('timesheetId =', pm.collectionVariables.get('timesheetId'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update timesheet",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/timesheets/{{timesheetId}}/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "timesheets",
+                "{{timesheetId}}"
+              ]
+            },
+            "description": "Replace every entry of a draft or rejected timesheet. `submit` defaults to true, so a rejected timesheet is resubmitted. A submitted or approved one gives 409.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"submit\": true,\n  \"entries\": [\n    {\n      \"date\": \"{{weekStart}}\",\n      \"duration\": \"7h30m\",\n      \"note\": \"Fixed after review\"\n    },\n    {\n      \"date\": \"{{weekTuesday}}\",\n      \"duration\": \"8h\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "if (pm.response.code === 201 || pm.response.code === 200) {",
+                  "  pm.collectionVariables.set('timesheetId', body.id);",
+                  "} else if (body.error && body.error.details && body.error.details.existing_id) {",
+                  "  // 409 duplicate_timesheet: use the timesheet that already exists.",
+                  "  pm.collectionVariables.set('timesheetId', body.error.details.existing_id);",
+                  "}",
+                  "console.log('timesheetId =', pm.collectionVariables.get('timesheetId'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "My timesheets",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/me/timesheets/?",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "me",
+                "timesheets"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "REJECTED",
+                  "disabled": true,
+                  "description": "DRAFT, SUBMITTED, APPROVED or REJECTED"
+                },
+                {
+                  "key": "page",
+                  "value": "1",
+                  "disabled": true,
+                  "description": ""
+                }
+              ]
+            },
+            "description": "Own timesheets, newest week first, 50 per page."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Project Manager",
+      "auth": {
+        "type": "apikey",
+        "apikey": [
+          {
+            "key": "key",
+            "value": "Authorization",
+            "type": "string"
+          },
+          {
+            "key": "value",
+            "value": "Token {{managerToken}}",
+            "type": "string"
+          },
+          {
+            "key": "in",
+            "value": "header",
+            "type": "string"
+          }
+        ]
+      },
+      "description": "Uses `managerToken`. Needs `projectId` and `timesheetId` from the consultant folder, on a project this manager runs.",
+      "item": [
+        {
+          "name": "Project timesheets",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/timesheets/?status=SUBMITTED",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "timesheets"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "SUBMITTED",
+                  "disabled": false,
+                  "description": "DRAFT, SUBMITTED, APPROVED or REJECTED"
+                },
+                {
+                  "key": "week_start",
+                  "value": "{{weekStart}}",
+                  "disabled": true,
+                  "description": "Any date in the week"
+                },
+                {
+                  "key": "page_size",
+                  "value": "50",
+                  "disabled": true,
+                  "description": "Up to 200"
+                }
+              ]
+            },
+            "description": "A project's timesheets. Filters are optional."
+          }
+        },
+        {
+          "name": "Approve timesheet",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/timesheets/{{timesheetId}}/approve/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "timesheets",
+                "{{timesheetId}}",
+                "approve"
+              ]
+            },
+            "description": "Approve a submitted timesheet. Approving twice gives 409 `invalid_transition`."
+          }
+        },
+        {
+          "name": "Reject timesheet",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/timesheets/{{timesheetId}}/reject/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "timesheets",
+                "{{timesheetId}}",
+                "reject"
+              ]
+            },
+            "description": "Reject a submitted timesheet; `reason` is required.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Tuesday hours look too high; please check.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Administrator",
+      "auth": {
+        "type": "apikey",
+        "apikey": [
+          {
+            "key": "key",
+            "value": "Authorization",
+            "type": "string"
+          },
+          {
+            "key": "value",
+            "value": "Token {{adminToken}}",
+            "type": "string"
+          },
+          {
+            "key": "in",
+            "value": "header",
+            "type": "string"
+          }
+        ]
+      },
+      "description": "Uses `adminToken`. Administrators read any project's timesheets but cannot approve or reject.",
+      "item": [
+        {
+          "name": "Project timesheets",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/{{projectId}}/timesheets/?",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects",
+                "{{projectId}}",
+                "timesheets"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "SUBMITTED",
+                  "disabled": true,
+                  "description": "DRAFT, SUBMITTED, APPROVED or REJECTED"
+                }
+              ]
+            },
+            "description": "Any project's timesheets."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Error examples",
+      "auth": {
+        "type": "apikey",
+        "apikey": [
+          {
+            "key": "key",
+            "value": "Authorization",
+            "type": "string"
+          },
+          {
+            "key": "value",
+            "value": "Token {{consultantToken}}",
+            "type": "string"
+          },
+          {
+            "key": "in",
+            "value": "header",
+            "type": "string"
+          }
+        ]
+      },
+      "description": "Each returns the standard error body `{\"error\": {code, message, fields, details, request_id}}`.",
+      "item": [
+        {
+          "name": "401 no token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/me/projects/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "me",
+                "projects"
+              ]
+            },
+            "description": "No Authorization header.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "400 bad duration",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/timesheets/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "timesheets"
+              ]
+            },
+            "description": "`fields.entries.0.duration` explains the problem.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"project_id\": \"{{projectId}}\",\n  \"week_start\": \"{{weekStart}}\",\n  \"entries\": [\n    {\n      \"date\": \"{{weekStart}}\",\n      \"duration\": \"eight hours\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "400 day over 24 hours",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/timesheets/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "timesheets"
+              ]
+            },
+            "description": "Business rule; `details.date` names the day.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"project_id\": \"{{projectId}}\",\n  \"week_start\": \"{{weekStart}}\",\n  \"entries\": [\n    {\n      \"date\": \"{{weekStart}}\",\n      \"duration\": \"25h\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "403 consultant approves",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/timesheets/{{timesheetId}}/approve/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "timesheets",
+                "{{timesheetId}}",
+                "approve"
+              ]
+            },
+            "description": "A consultant cannot approve."
+          }
+        },
+        {
+          "name": "404 unknown timesheet",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/timesheets/999999/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "timesheets",
+                "999999"
+              ]
+            },
+            "description": "Missing, or outside your scope (ADR 0006).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"entries\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

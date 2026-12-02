@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Users</h1>
+  <a class="btn btn-primary" href="{% url 'accounts:new' %}">New user</a>
+</div>
+<div class="table-responsive">
+  <table class="table table-hover align-middle bg-body">
+    <thead>
+      <tr><th>Username</th><th>Name</th><th>Email</th><th>Role</th><th>Status</th></tr>
+    </thead>
+    <tbody>
+      {% for person in page.object_list %}
+        <tr{% if not person.is_active %} class="text-body-secondary"{% endif %}>
+          <td class="font-monospace"><a href="{% url 'accounts:edit' person.pk %}">{{ person.username }}</a></td>
+          <td>{{ person.get_full_name|default:"—" }}</td>
+          <td>{{ person.email|default:"—" }}</td>
+          <td>
+            {{ person.get_role_display }}
+            {% if person.is_superuser %}<span class="badge text-bg-dark">Superuser</span>{% endif %}
+          </td>
+          <td>{% if person.is_active %}<span class="badge text-bg-success">Active</span>{% else %}<span class="badge text-bg-secondary">Inactive</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "includes/pagination.html" %}
+{% endblock %}

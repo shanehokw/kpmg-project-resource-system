@@ -119,6 +119,8 @@ Any whole minute is allowed. Display format: `4h 30m`.
 
 ## 5. Architecture
 
+The as-built diagram and request flow are in [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ```
 Browser ──▶ Django template views ─┐
                                    ├──▶ services + selectors (visible_to) ──▶ models ──▶ PostgreSQL
@@ -212,8 +214,9 @@ Responses return each entry with both `minutes` (integer) and `duration` (displa
 
 ### Tier 2 API extras
 
-- OpenAPI schema and Swagger UI via `drf-spectacular` at `/api/v1/docs/`.
-- `UserRateThrottle` (1000/hour) and `PageNumberPagination` (size 50, max 200).
+- OpenAPI schema at `/api/v1/schema/` and Swagger UI at `/api/v1/docs/` via `drf-spectacular`. Built.
+- `PageNumberPagination` (size 50, max 200). Built.
+- `UserRateThrottle` (1000/hour). Not built; see the README's "Not built" list.
 
 ---
 
@@ -294,7 +297,7 @@ Branches, commits and pull requests follow the **Development conventions** secti
 3. `GET /me/timesheets/`.
 4. API token self-service page (fallback: `drf_create_token` command).
 5. Request-ID logging middleware.
-6. Throttling and pagination.
+6. Throttling and pagination (pagination built; throttling not built).
 7. OpenAPI via `drf-spectacular`.
 
 ### Tier 3: document only
