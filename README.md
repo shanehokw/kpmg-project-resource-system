@@ -74,6 +74,7 @@ A superuser always has the Administrator role. Demo accounts for every role come
 |---|---|
 | [docs/PLAN.md](docs/PLAN.md) | Scope, roles, data model, business rules, API, tests, CI, build order |
 | [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md) | Business assumptions, known limitations, production improvements |
+| [docs/ERD.md](docs/ERD.md) | Entity relationship diagram, constraints, delete behaviour and indexes |
 | [docs/adr/](docs/adr/) | Architecture decision records |
 | [CONTEXT.md](CONTEXT.md) | Domain glossary |
 | [AGENTS.md](AGENTS.md) | Instructions for AI coding assistants |

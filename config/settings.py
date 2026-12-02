@@ -38,6 +38,9 @@ INSTALLED_APPS = [
     # Project apps
     "core",
     "accounts",
+    "projects",
+    "timesheets",
+    "audit",
 ]
 
 MIDDLEWARE = [

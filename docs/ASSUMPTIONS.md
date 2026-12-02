@@ -41,6 +41,7 @@ Companion to [PLAN.md](PLAN.md). The README summarises this file.
 | L9 | No timesheet period close or backdating limit. |
 | L10 | No notifications. |
 | L11 | Anything left in Tier 2 or Tier 3 of the plan. The README lists these with their designs. |
+| L12 | Audit events are append-only in application code (`save()` and `delete()` on an existing event raise). Bulk queryset `update()` / `delete()` or raw SQL could still change them. |
 
 ## Production improvements
 
@@ -52,7 +53,7 @@ Companion to [PLAN.md](PLAN.md). The README summarises this file.
 | API versioning | Keep `/api/v1/` stable; publish `/api/v2/` alongside it for breaking changes, with a deprecation window; OpenAPI schema diff checked in CI. |
 | MCP | For a remote (HTTP) MCP server, OAuth 2.1 as the MCP specification requires; scoped tokens per agent. |
 | Accounts | Forced password change, invite-by-email, single sign-on (SSO), multi-factor authentication (MFA). |
-| Audit | Login, logout and failed-login events; export to a write-once store. |
+| Audit | Login, logout and failed-login events; export to a write-once store; revoke `UPDATE` and `DELETE` on the audit table from the application's database role. |
 | Timesheets | One weekly timesheet across all projects with per-line approval routing; period close; reopen by admin with audit; delegated approvers. Move the transition table to a state-machine library (for example viewflow's FSM) once states and side effects grow. |
 | Project lifecycle | Replace `is_active` with PROPOSED → ACTIVE → ON_HOLD → CLOSED, with rules such as no timesheets while on hold and close only when nothing is pending. |
 | User lifecycle | Replace `is_active` with INVITED → ACTIVE → SUSPENDED → OFFBOARDED, tied to invite-by-email and single sign-on (SSO) provisioning. |
