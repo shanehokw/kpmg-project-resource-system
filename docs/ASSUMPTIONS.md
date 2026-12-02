@@ -56,7 +56,7 @@ Companion to [PLAN.md](PLAN.md). The README summarises this file.
 | L15 | The grid's live total is calculated in the browser and shows invalid values as they are typed; the server parses and checks every value again on save. A browser with JavaScript off still works, without the live total. |
 | L16 | Recording time starts from the consultant's current and upcoming assignments (A22). A timesheet for a past week on an assignment that has since ended cannot be started from the UI.                                      |
 | L17 | `createsuperuser` is Django's own command and bypasses the user service, so it records no audit event. `seed_demo` creates its Administrator through the service.                                                         |
-| L18 | Until the token page (Tier 2) exists, tokens are created with `manage.py drf_create_token`, which records no audit event.                                                                                                 |
+| L18 | An API token key is shown only once, when generated; a lost key means generating a new one. Django's `drf_create_token` command still works but bypasses the service, so it records no audit event. |
 | L19 | Deactivating a user deletes their API token, so a reactivated user needs a new one. Deactivated users still appear in lists and history but cannot sign in. |
 
 ## Production improvements
