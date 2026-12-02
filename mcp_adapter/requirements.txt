@@ -1,0 +1,5 @@
+# MCP adapter dependencies, pinned to exact versions. The adapter runs on
+# its own and does not need Django: pip install -r mcp_adapter/requirements.txt
+httpx2==2.17.0
+mcp==2.3.0
+pydantic==2.14.4

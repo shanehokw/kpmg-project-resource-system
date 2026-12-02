@@ -61,6 +61,7 @@ Companion to [PLAN.md](PLAN.md). The README summarises this file.
 | L18 | An API token key is shown only once, when generated; a lost key means generating a new one. Django's `drf_create_token` command still works but bypasses the service, so it records no audit event. |
 | L19 | Deactivating a user deletes their API token, so a reactivated user needs a new one. Deactivated users still appear in lists and history but cannot sign in. |
 | L20 | Logs go to standard output only, as key=value lines; nothing collects, stores or searches them. `runserver` also prints its own request line in Django's format. |
+| L21 | The MCP adapter runs locally over stdio as one user, with that user's API token in the MCP client's configuration in plain text. Labelling notes as untrusted reduces prompt-injection risk but cannot remove it; the client's confirmation prompt before approve, reject and update is the real safeguard. |
 
 ## Production improvements
 

@@ -1,7 +1,8 @@
 flowchart TB
     subgraph clients["Clients"]
         browser["Browser<br/>Admin, PM, Consultant"]
-        integ["API client<br/>Postman, scripts, MCP adapter (not built)"]
+        integ["API client<br/>Postman, scripts"]
+        mcp["MCP adapter (stdio)<br/>AI assistant, one user's token"]
         ops["Superuser<br/>operations"]
     end
 
@@ -32,6 +33,7 @@ flowchart TB
 
     browser -->|"HTML forms, session cookie"| mw
     integ -->|"JSON, Authorization: Token"| mw
+    mcp -->|"same API calls"| mw
     ops -->|"/django-admin/"| mw
     mw --> views
     mw --> apiviews
@@ -53,5 +55,5 @@ flowchart TB
     classDef apiStyle fill:#fdf0e6,stroke:#c05621,color:#652b19
     classDef coreStyle fill:#eaf6ee,stroke:#2f855a,color:#1c4532
     class browser,views uiStyle
-    class integ,apiviews apiStyle
+    class integ,mcp,apiviews apiStyle
     class services,selectors,audit coreStyle

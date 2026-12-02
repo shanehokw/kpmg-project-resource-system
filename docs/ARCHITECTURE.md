@@ -14,6 +14,7 @@ One Django project with two entry points, the server-rendered **Template UI** fo
 | Services | `<app>/services.py` | Every write and business rule in one `transaction.atomic` block, with `record_event()` inside it | Render or parse HTTP |
 | Selectors | `<app>/selectors.py` | Shared reads, scoped by `visible_to(user)` so unseen records read as missing (ADR 0006) | Write |
 | Models | `<app>/models.py` | Fields, constraints, query sets | Cross-record rules |
+| MCP adapter | `mcp_adapter/` | A separate stdio process for AI assistants. Each tool makes one API call with one user's token (ADR 0004) | Database access or business rules; it imports nothing from Django |
 | Django admin | `/django-admin/` | Read-only view of every table, including the audit log, for superusers (ADR 0008) | Any write |
 
 ## A request through each entry point
@@ -46,7 +47,8 @@ The reasoning behind this shape is in the ADRs: [0001](adr/0001-shared-service-l
 flowchart TB
     subgraph clients["Clients"]
         browser["Browser<br/>Admin, PM, Consultant"]
-        integ["API client<br/>Postman, scripts, MCP adapter (not built)"]
+        integ["API client<br/>Postman, scripts"]
+        mcp["MCP adapter (stdio)<br/>AI assistant, one user's token"]
         ops["Superuser<br/>operations"]
     end
 
@@ -77,6 +79,7 @@ flowchart TB
 
     browser -->|"HTML forms, session cookie"| mw
     integ -->|"JSON, Authorization: Token"| mw
+    mcp -->|"same API calls"| mw
     ops -->|"/django-admin/"| mw
     mw --> views
     mw --> apiviews
@@ -98,7 +101,7 @@ flowchart TB
     classDef apiStyle fill:#fdf0e6,stroke:#c05621,color:#652b19
     classDef coreStyle fill:#eaf6ee,stroke:#2f855a,color:#1c4532
     class browser,views uiStyle
-    class integ,apiviews apiStyle
+    class integ,mcp,apiviews apiStyle
     class services,selectors,audit coreStyle
 ```
 

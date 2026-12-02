@@ -188,6 +188,39 @@ time=2026-12-02T10:15:00+0000 level=INFO logger=core.middleware request_id=4f1c.
 
 Each audit event is logged once its transaction commits. Log lines never hold passwords, tokens, note text, query strings or request bodies. Set the level with `LOG_LEVEL` (default `INFO`).
 
+### MCP adapter
+
+`mcp_adapter/` is a local Model Context Protocol (MCP) server, so an AI assistant such as Claude can use the API as one user. It runs over stdio, reads that user's API token from its environment and calls `/api/v1/` only, so role scope, business rules and audit events (channel `API`) are exactly the API's ([ADR 0004](docs/adr/0004-mcp-adapter-over-rest-api.md)). It imports nothing from Django and needs no database.
+
+| Tool | Role | API call |
+|---|---|---|
+| `list_my_projects` | Consultant | `GET /me/projects/` |
+| `list_my_timesheets` | Consultant | `GET /me/timesheets/` |
+| `draft_timesheet` | Consultant | `POST /timesheets/` with `submit: false` |
+| `submit_timesheet` | Consultant | `POST /timesheets/` for a new week, or `PUT /timesheets/{id}/` for an existing draft or rejected timesheet |
+| `update_timesheet` | Consultant | `PUT /timesheets/{id}/`, unsubmitted unless `submit` is true |
+| `list_managed_projects` | Project Manager, Administrator | `GET /projects/` |
+| `list_pending_timesheets` | Project Manager | `GET /me/pending-timesheets/` |
+| `list_project_timesheets` | Project Manager, Administrator | `GET /projects/{id}/timesheets/` |
+| `approve_timesheet` | Project Manager | `POST /timesheets/{id}/approve/` |
+| `reject_timesheet` | Project Manager | `POST /timesheets/{id}/reject/` with a reason |
+
+Guardrails: approve, reject and update are marked destructive, so the MCP client asks before each call; every tool takes one timesheet; reject needs a reason; entry notes and rejection reasons come back inside an `untrusted_text` object, because they are typed by people and could contain instructions. An API error comes back as a tool error with its code, details and `request_id`.
+
+Set up, with the server running and a token from the API token page:
+
+```bash
+pip install -r mcp_adapter/requirements.txt
+```
+
+Then add it to your MCP client. For Claude Code, from the repository folder:
+
+```bash
+claude mcp add timesheets -e TIMESHEETS_API_URL=http://localhost:8000 -e TIMESHEETS_API_TOKEN=<key> -e PYTHONPATH="$PWD" -- "$PWD/.venv/bin/python" -m mcp_adapter
+```
+
+Other clients take the same command, arguments and environment variables in their config file. `PYTHONPATH` lets Python find `mcp_adapter` whatever folder the client starts it in. The token gives the assistant that user's full API access: use a Consultant or Project Manager account, and regenerate the token to cut it off.
+
 ## Architecture
 
 - **Two entry points, one set of rules.** The Template UI (server-rendered Django views and Bootstrap) serves people; the Integration API (`/api/v1/`, Django REST Framework) serves systems. Both are thin: they parse input and call the same `services.py` (every write and business rule) and `selectors.py` (reads scoped by `visible_to(user)`). See [ADR 0001](docs/adr/0001-shared-service-layer.md).
@@ -203,7 +236,7 @@ Each audit event is logged once its transaction commits. Log lines never hold pa
 pytest
 ```
 
-Tests run against PostgreSQL. pytest-django creates and drops its own test database, so the database user needs permission to create databases; the Docker Compose user has it. 199 tests run in a few seconds.
+Tests run against PostgreSQL. pytest-django creates and drops its own test database, so the database user needs permission to create databases; the Docker Compose user has it. 225 tests run in a few seconds.
 
 | Plan test ([PLAN.md](docs/PLAN.md) section 9) | Where |
 |---|---|
@@ -253,7 +286,6 @@ Items from the plan's Tier 2 and Tier 3 that this version leaves out, with the d
 | Item | Design |
 |---|---|
 | API throttling | DRF `UserRateThrottle` and `AnonRateThrottle`, rates from environment variables, counters in a shared cache such as Redis. Over the limit returns `429`, code `throttled` (already mapped), with `Retry-After`. |
-| MCP adapter | A local stdio server that reads one user's API token from the environment and calls only the REST API, so role scope and audit come from the API. Approve and reject are marked destructive, take one timesheet per call, and reject needs a reason. See [docs/PLAN.md](docs/PLAN.md) section 8 and [ADR 0004](docs/adr/0004-mcp-adapter-over-rest-api.md). |
 | Deactivation ends assignments | Deactivating a consultant would also end their active assignments (business rule 12). Today it deletes their API token and blocks sign-in; their assignments stay until the project's Project Manager or an Administrator ends them. |
 
 ## Documentation
