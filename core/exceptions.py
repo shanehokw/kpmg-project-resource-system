@@ -16,8 +16,12 @@ from typing import Any
 class ErrorCode(StrEnum):
     """Stable machine-readable codes returned by the API."""
 
+    NOT_AUTHENTICATED = "not_authenticated"
     NOT_ALLOWED = "not_allowed"
     NOT_FOUND = "not_found"
+    METHOD_NOT_ALLOWED = "method_not_allowed"
+    THROTTLED = "throttled"
+    INVALID_INPUT = "invalid_input"
     RULE_VIOLATION = "rule_violation"
     INVALID_DURATION = "invalid_duration"
     INVALID_TRANSITION = "invalid_transition"

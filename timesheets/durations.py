@@ -21,6 +21,9 @@ HOURS_PER_WORKDAY = 8
 MINUTES_PER_WORKDAY = HOURS_PER_WORKDAY * MINUTES_PER_HOUR
 HOURS_PER_DAY = 24
 MAX_MINUTES_PER_DAY = HOURS_PER_DAY * MINUTES_PER_HOUR
+# Input limit for the form and serializer fields: long enough for any sensible
+# Duration ("1d 7h 59m"), short enough that the parser never sees very long text.
+DURATION_TEXT_MAX_LENGTH = 32
 
 
 class DurationUnit(StrEnum):

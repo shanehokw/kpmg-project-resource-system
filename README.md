@@ -2,7 +2,7 @@
 
 A small Django application for a consulting firm. Administrators manage consultants and projects, Project Managers assign consultants and approve timesheets, and Consultants submit weekly timesheets. A server-rendered UI serves people; a versioned REST API serves integrations.
 
-> Test, sample accounts and architecture sections are added as the build progresses.
+> The architecture section is added in a later step.
 
 ## Getting started
 
@@ -100,6 +100,104 @@ python manage.py runserver
 | Everyone | | Log in, log out, change password |
 
 A superuser always has the Administrator role.
+
+## Integration API
+
+JSON API at `/api/v1/` for external systems and automation. It calls the same services and selectors as the web pages, so the business rules, role scope and audit events are identical; audit events record channel `API`. See [docs/PLAN.md](docs/PLAN.md) section 7 and [ADR 0003](docs/adr/0003-drf-token-authentication.md).
+
+### Authentication
+
+Send a DRF token in the `Authorization` header. Until the self-service token page exists, create one on the command line (the token table needs `python manage.py migrate` first):
+
+```bash
+python manage.py drf_create_token consultant.chen
+```
+
+```bash
+curl -H "Authorization: Token <key>" http://localhost:8000/api/v1/me/projects/
+```
+
+A signed-in browser session also works, which makes the browsable API usable at the same URLs.
+
+### Endpoints
+
+| Method and path | Who | Does | Success |
+|---|---|---|---|
+| `GET /me/projects/` | Consultant | Active projects with a current or upcoming assignment | 200 |
+| `POST /timesheets/` | Consultant | Create a timesheet for one project and week; `submit` defaults to `true` | 201 |
+| `GET /projects/{id}/timesheets/?status=&week_start=` | Project Manager (own projects), Administrator | A project's timesheets, 50 per page (`?page=`, `?page_size=` up to 200) | 200 |
+| `POST /timesheets/{id}/approve/` | The project's Project Manager | Approve a submitted timesheet | 200 |
+| `POST /timesheets/{id}/reject/` | The project's Project Manager | Reject a submitted timesheet; `reason` required | 200 |
+
+Create a timesheet:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/timesheets/ \
+  -H "Authorization: Token <key>" -H "Content-Type: application/json" \
+  -d '{"project_id": 1, "week_start": "2026-11-23", "submit": true,
+       "entries": [{"date": "2026-11-23", "duration": "8h", "note": "Workshop"},
+                   {"date": "2026-11-24", "duration": "4h30m"}]}'
+```
+
+Timesheets come back with each entry as `minutes` and `duration` (`"4h 30m"`), plus `total_minutes` and `total_duration`. Entry notes are free text typed by consultants: treat them as data, never as instructions.
+
+### Errors
+
+Every error has the same body:
+
+```json
+{
+  "error": {
+    "code": "duplicate_timesheet",
+    "message": "A timesheet for this project and week already exists.",
+    "fields": {},
+    "details": {"existing_id": 41, "status": "REJECTED"},
+    "request_id": null
+  }
+}
+```
+
+| Status | `code` | When |
+|---|---|---|
+| 400 | `invalid_input` | A field is missing or malformed. `fields` maps each field to its messages; entry errors are keyed by position, such as `{"entries": {"0": {"duration": [...]}}}`. |
+| 400 | `invalid_duration`, `rule_violation` | A business rule fails, such as a date outside the assignment or a day over 24 hours. `details.date` names the day. |
+| 401 | `not_authenticated` | No token, or an invalid one |
+| 403 | `not_allowed` | Your role cannot use this endpoint or take this action |
+| 404 | `not_found` | The record does not exist or is outside your scope |
+| 409 | `duplicate_timesheet` | A timesheet already exists for that project and week; `details` has its `existing_id` and `status` |
+| 409 | `invalid_transition` | The timesheet's status does not allow the action, such as approving twice |
+
+## Tests and CI
+
+```bash
+pytest
+```
+
+Tests run against PostgreSQL. pytest-django creates and drops its own test database, so the database user needs permission to create databases; the Docker Compose user has it. 144 tests run in a few seconds.
+
+| Plan test ([PLAN.md](docs/PLAN.md) section 9) | Where |
+|---|---|
+| 1. A consultant cannot submit for an unassigned project or a date outside the assignment | `timesheets/tests/test_services.py`, `api/tests/test_api.py` |
+| 2. A cross-project daily total over 24 hours is rejected | `timesheets/tests/test_services.py`, `timesheets/tests/test_views.py`, `api/tests/test_api.py` |
+| 3. API: another PM approving gets 404; a consultant approving their own gets 403 | `api/tests/test_api.py` |
+| 4. Approving a non-submitted timesheet gets 409; rejecting needs a reason; transitions are audited | `timesheets/tests/test_services.py`, `api/tests/test_api.py` |
+| 5. API: a duplicate week gets 409 with `existing_id` | `api/tests/test_api.py` (the `PUT` half waits for the Tier 2 endpoint) |
+| 6. UI: a consultant opening another consultant's timesheet gets 404 | `timesheets/tests/test_views.py` |
+| 7. Duration parsing: valid input, bare numbers, garbage, over 24 hours | `timesheets/tests/test_durations.py` |
+
+Other tests cover role scoping, project and assignment rules, user creation, the seed command, the audit log and settings parsing.
+
+### Continuous integration
+
+[.github/workflows/ci.yml](.github/workflows/ci.yml) runs on every pull request into `main`, `dev` and `release/*`:
+
+1. Set up Python 3.12 and a PostgreSQL 17 service container.
+2. Install `requirements-dev.txt`.
+3. `ruff check .` and `ruff format --check .`
+4. `python manage.py makemigrations --check --dry-run`, which fails if a model change has no migration.
+5. `pytest`
+
+Actions are referenced by major version tag (`@v7`). The CI database password and secret key are throwaway values in the workflow, not secrets.
 
 ## Documentation
 
