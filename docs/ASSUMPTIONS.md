@@ -34,6 +34,7 @@ Companion to [PLAN.md](PLAN.md). The README summarises this file.
 | A26 | Administrators can list any project's timesheets over the API, read-only; only the project's Project Manager approves or rejects.                                                                                      | Reporting and payroll integrations need every project; decisions stay with the PM (business rule 9).                                                                                   |
 | A27 | In the API, a `project_id` the caller cannot see is reported as an invalid field (400), and the `week_start` filter accepts any date in the week.                                                                      | Hides whether a project exists, as 404 does elsewhere (ADR 0006); saves clients working out Mondays.                                                                                   |
 | A28 | A username cannot change. An Administrator cannot change their own role or deactivate themselves, and a Project Manager who still manages active projects cannot be deactivated until those projects have a new Project Manager. | Usernames identify people in the audit log; the other rules stop an Administrator locking everyone out and stop submitted timesheets being left with no one able to decide them. |
+| A29 | A well-formed `X-Request-ID` sent by a caller is kept as the request ID; anything else is replaced with a new one. | Lets an integration trace one call across its own logs and ours. The format check stops a header from forging log lines. |
 
 ## Known limitations
 
@@ -58,6 +59,7 @@ Companion to [PLAN.md](PLAN.md). The README summarises this file.
 | L17 | `createsuperuser` is Django's own command and bypasses the user service, so it records no audit event. `seed_demo` creates its Administrator through the service.                                                         |
 | L18 | An API token key is shown only once, when generated; a lost key means generating a new one. Django's `drf_create_token` command still works but bypasses the service, so it records no audit event. |
 | L19 | Deactivating a user deletes their API token, so a reactivated user needs a new one. Deactivated users still appear in lists and history but cannot sign in. |
+| L20 | Logs go to standard output only, as key=value lines; nothing collects, stores or searches them. `runserver` also prints its own request line in Django's format. |
 
 ## Production improvements
 

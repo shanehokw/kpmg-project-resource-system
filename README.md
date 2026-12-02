@@ -152,10 +152,12 @@ Every error has the same body:
     "message": "A timesheet for this project and week already exists.",
     "fields": {},
     "details": {"existing_id": 41, "status": "REJECTED"},
-    "request_id": null
+    "request_id": "4f1c2b7e9a0d4c3b8e6f5a1d2c3b4a59"
   }
 }
 ```
+
+`request_id` matches the `X-Request-ID` response header and the server's log lines for that call; quote it when reporting a problem.
 
 | Status | `code` | When |
 |---|---|---|
@@ -167,13 +169,24 @@ Every error has the same body:
 | 409 | `duplicate_timesheet` | A timesheet already exists for that project and week; `details` has its `existing_id` and `status` |
 | 409 | `invalid_transition` | The timesheet's status does not allow the action, such as approving twice or editing a submitted timesheet |
 
+### Logging and request IDs
+
+Every response carries an `X-Request-ID` header. A caller may send its own (letters, digits, `.`, `_`, `-`, up to 64 characters) to trace a call across systems; any other value is replaced. The server writes one key=value line per event to standard output, each with the request ID:
+
+```text
+time=2026-12-02T10:15:00+0000 level=INFO logger=audit.services request_id=4f1c... event=timesheet.approved entity_type=TIMESHEET entity_id=12 actor_id=3 channel=API
+time=2026-12-02T10:15:00+0000 level=INFO logger=core.middleware request_id=4f1c... event=http.request method=POST path=/api/v1/timesheets/12/approve/ status=200 duration_ms=18 user_id=3
+```
+
+Each audit event is logged once its transaction commits. Log lines never hold passwords, tokens, note text, query strings or request bodies. Set the level with `LOG_LEVEL` (default `INFO`).
+
 ## Tests and CI
 
 ```bash
 pytest
 ```
 
-Tests run against PostgreSQL. pytest-django creates and drops its own test database, so the database user needs permission to create databases; the Docker Compose user has it. 174 tests run in a few seconds.
+Tests run against PostgreSQL. pytest-django creates and drops its own test database, so the database user needs permission to create databases; the Docker Compose user has it. 188 tests run in a few seconds.
 
 | Plan test ([PLAN.md](docs/PLAN.md) section 9) | Where |
 |---|---|
