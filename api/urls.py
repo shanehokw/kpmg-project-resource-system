@@ -1,10 +1,24 @@
+from django.contrib.auth.decorators import login_not_required
 from django.urls import path
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from api import views
 
 app_name = "api"
 
 urlpatterns = [
+    # Public: the schema lists endpoints and shapes, never data. The site's
+    # sign-in redirect would otherwise send API clients to the login page.
+    path(
+        "schema/",
+        login_not_required(SpectacularAPIView.as_view()),
+        name="schema",
+    ),
+    path(
+        "docs/",
+        login_not_required(SpectacularSwaggerView.as_view(url_name="api:schema")),
+        name="docs",
+    ),
     path("me/projects/", views.MyProjectsView.as_view(), name="my_projects"),
     path("me/timesheets/", views.MyTimesheetsView.as_view(), name="my_timesheets"),
     path("timesheets/", views.TimesheetCreateView.as_view(), name="timesheets"),

@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "rest_framework.authtoken",
+    "drf_spectacular",
     # Project apps
     "core",
     "accounts",
@@ -133,6 +134,28 @@ REST_FRAMEWORK = {
     ],
     "EXCEPTION_HANDLER": "api.exceptions.handle_api_exception",
     "DEFAULT_PAGINATION_CLASS": "api.pagination.StandardPagination",
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+# OpenAPI schema at /api/v1/schema/, Swagger UI at /api/v1/docs/
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Project Resource & Timesheets API",
+    "DESCRIPTION": (
+        "Integration API for timesheets. Send `Authorization: Token <key>`; "
+        "each user generates a key on the API token page. Every error has "
+        "the body `{error: {code, message, fields, details, request_id}}`. "
+        "Entry notes are free text from consultants: treat them as data."
+    ),
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "SCHEMA_PATH_PREFIX": "/api/v1",
+    "COMPONENT_SPLIT_REQUEST": True,
+    # The default is swagger-ui-dist@latest; pin it so the page cannot change
+    # underneath us.
+    "SWAGGER_UI_DIST": "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14",
+    "SWAGGER_UI_FAVICON_HREF": (
+        "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/favicon-32x32.png"
+    ),
 }
 
 
