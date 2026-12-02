@@ -360,6 +360,80 @@
       "description": "Uses `managerToken`. Needs `projectId` and `timesheetId` from the consultant folder, on a project this manager runs.",
       "item": [
         {
+          "name": "My projects",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/?",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects"
+              ],
+              "query": [
+                {
+                  "key": "is_active",
+                  "value": "true",
+                  "disabled": true,
+                  "description": "true or false; omit for all"
+                }
+              ]
+            },
+            "description": "Projects you manage, by code. Sets `projectId` to the first."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const results = pm.response.json().results;",
+                  "if (results.length) { pm.collectionVariables.set('projectId', results[0].id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pending timesheets",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/me/pending-timesheets/",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "me",
+                "pending-timesheets"
+              ],
+              "query": []
+            },
+            "description": "Submitted timesheets on your projects, oldest first. Sets `timesheetId` to the oldest."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const results = pm.response.json().results;",
+                  "if (results.length) { pm.collectionVariables.set('timesheetId', results[0].id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
           "name": "Project timesheets",
           "request": {
             "method": "GET",
@@ -482,6 +556,46 @@
       },
       "description": "Uses `adminToken`. Administrators read any project's timesheets but cannot approve or reject.",
       "item": [
+        {
+          "name": "All projects",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/projects/?",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "projects"
+              ],
+              "query": [
+                {
+                  "key": "is_active",
+                  "value": "true",
+                  "disabled": true,
+                  "description": "true or false; omit for all"
+                }
+              ]
+            },
+            "description": "Every project, by code. Sets `projectId` to the first."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const results = pm.response.json().results;",
+                  "if (results.length) { pm.collectionVariables.set('projectId', results[0].id); }"
+                ]
+              }
+            }
+          ]
+        },
         {
           "name": "Project timesheets",
           "request": {

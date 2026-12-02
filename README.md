@@ -131,7 +131,9 @@ A Postman collection with every endpoint and the common errors is in [docs/postm
 | `POST /timesheets/` | Consultant | Create a timesheet for one project and week; `submit` defaults to `true` | 201 |
 | `PUT /timesheets/{id}/` | The timesheet's consultant | Replace every entry of a draft or rejected timesheet; `submit` defaults to `true`, so a rejected timesheet is fixed and resubmitted in one call | 200 |
 | `GET /me/timesheets/?status=` | Consultant | Own timesheets, newest week first, 50 per page | 200 |
+| `GET /projects/?is_active=` | Project Manager (own projects), Administrator (all) | Projects by code, 50 per page; gives the IDs for the next row | 200 |
 | `GET /projects/{id}/timesheets/?status=&week_start=` | Project Manager (own projects), Administrator | A project's timesheets, 50 per page (`?page=`, `?page_size=` up to 200) | 200 |
+| `GET /me/pending-timesheets/` | Project Manager | Submitted timesheets on own projects, oldest first, 50 per page; the API form of the Approvals page | 200 |
 | `POST /timesheets/{id}/approve/` | The project's Project Manager | Approve a submitted timesheet | 200 |
 | `POST /timesheets/{id}/reject/` | The project's Project Manager | Reject a submitted timesheet; `reason` required | 200 |
 
@@ -201,7 +203,7 @@ Each audit event is logged once its transaction commits. Log lines never hold pa
 pytest
 ```
 
-Tests run against PostgreSQL. pytest-django creates and drops its own test database, so the database user needs permission to create databases; the Docker Compose user has it. 192 tests run in a few seconds.
+Tests run against PostgreSQL. pytest-django creates and drops its own test database, so the database user needs permission to create databases; the Docker Compose user has it. 199 tests run in a few seconds.
 
 | Plan test ([PLAN.md](docs/PLAN.md) section 9) | Where |
 |---|---|

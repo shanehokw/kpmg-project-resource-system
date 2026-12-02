@@ -23,9 +23,11 @@ from api.schema import (
     INVALID_INPUT,
     NOT_FOUND,
     PAGE_PARAMETERS,
+    PaginatedProjectSerializer,
     PaginatedTimesheetSerializer,
 )
 from api.serializers import (
+    ProjectFilterSerializer,
     ProjectSerializer,
     RejectionSerializer,
     StatusFilterSerializer,
@@ -35,12 +37,17 @@ from api.serializers import (
     TimesheetUpdateSerializer,
 )
 from audit.models import AuditChannel
-from projects.selectors import get_project_for_user, list_assigned_projects
+from projects.selectors import (
+    get_project_for_user,
+    list_assigned_projects,
+    list_visible_projects,
+)
 from timesheets import services
 from timesheets.models import Timesheet
 from timesheets.selectors import (
     get_timesheet_for_user,
     list_consultant_timesheets,
+    list_pending_timesheets,
     list_project_timesheets,
 )
 
@@ -67,10 +74,12 @@ def _serialize_timesheet(request, timesheet: Timesheet) -> dict:
     return TimesheetSerializer(timesheet).data
 
 
-def _paginate(request, view: APIView, timesheets) -> Response:
+def _paginate(
+    request, view: APIView, records, serializer_class=TimesheetSerializer
+) -> Response:
     paginator = StandardPagination()
-    page = paginator.paginate_queryset(timesheets, request, view=view)
-    return paginator.get_paginated_response(TimesheetSerializer(page, many=True).data)
+    page = paginator.paginate_queryset(records, request, view=view)
+    return paginator.get_paginated_response(serializer_class(page, many=True).data)
 
 
 class MyProjectsView(ApiView):
@@ -173,6 +182,50 @@ class TimesheetUpdateView(ApiView):
             channel=CHANNEL,
         )
         return Response(_serialize_timesheet(request, timesheet))
+
+
+class ProjectListView(ApiView):
+    """GET /projects/?is_active=: the projects the caller may see, paginated.
+
+    A PM sees the projects they manage and an Administrator sees all, by code.
+    The IDs feed GET /projects/{id}/timesheets/.
+    """
+
+    permission_classes = [IsProjectManagerOrAdministrator]
+
+    @extend_schema(
+        tags=[PROJECT_MANAGER_TAG],
+        parameters=[ProjectFilterSerializer, *PAGE_PARAMETERS],
+        responses={
+            200: PaginatedProjectSerializer,
+            400: INVALID_INPUT,
+            **COMMON_ERRORS,
+        },
+    )
+    def get(self, request):
+        filters = ProjectFilterSerializer(data=request.query_params)
+        filters.is_valid(raise_exception=True)
+        projects = list_visible_projects(
+            user=request.user, is_active=filters.validated_data.get("is_active")
+        )
+        return _paginate(request, self, projects, ProjectSerializer)
+
+
+class PendingTimesheetsView(ApiView):
+    """GET /me/pending-timesheets/: the PM's Approvals page, paginated.
+
+    SUBMITTED timesheets on the projects they manage, oldest first.
+    """
+
+    permission_classes = [IsProjectManager]
+
+    @extend_schema(
+        tags=[PROJECT_MANAGER_TAG],
+        parameters=PAGE_PARAMETERS,
+        responses={200: PaginatedTimesheetSerializer, **COMMON_ERRORS},
+    )
+    def get(self, request):
+        return _paginate(request, self, list_pending_timesheets(manager=request.user))
 
 
 class ProjectTimesheetsView(ApiView):

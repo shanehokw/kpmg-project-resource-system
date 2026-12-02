@@ -115,6 +115,13 @@ class TimesheetFilterSerializer(serializers.Serializer):
         return get_week_start(value)
 
 
+class ProjectFilterSerializer(serializers.Serializer):
+    """Optional `is_active` query parameter for GET /projects/."""
+
+    # allow_null keeps a missing parameter as None rather than False.
+    is_active = serializers.BooleanField(required=False, allow_null=True)
+
+
 class RejectionSerializer(serializers.Serializer):
     reason = serializers.CharField()
 

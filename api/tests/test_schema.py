@@ -11,6 +11,8 @@ from api.serializers import TimesheetCreateSerializer
 API_PATHS = [
     "/api/v1/me/projects/",
     "/api/v1/me/timesheets/",
+    "/api/v1/me/pending-timesheets/",
+    "/api/v1/projects/",
     "/api/v1/timesheets/",
     "/api/v1/timesheets/{timesheet_id}/",
     "/api/v1/projects/{project_id}/timesheets/",

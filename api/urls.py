@@ -21,12 +21,18 @@ urlpatterns = [
     ),
     path("me/projects/", views.MyProjectsView.as_view(), name="my_projects"),
     path("me/timesheets/", views.MyTimesheetsView.as_view(), name="my_timesheets"),
+    path(
+        "me/pending-timesheets/",
+        views.PendingTimesheetsView.as_view(),
+        name="pending_timesheets",
+    ),
     path("timesheets/", views.TimesheetCreateView.as_view(), name="timesheets"),
     path(
         "timesheets/<int:timesheet_id>/",
         views.TimesheetUpdateView.as_view(),
         name="timesheet",
     ),
+    path("projects/", views.ProjectListView.as_view(), name="projects"),
     path(
         "projects/<int:project_id>/timesheets/",
         views.ProjectTimesheetsView.as_view(),
