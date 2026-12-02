@@ -25,6 +25,9 @@ Companion to [PLAN.md](PLAN.md). The README summarises this file.
 | A17 | A user's role can change only while they have no managed projects, assignments or timesheets. | Prevents orphaned or inconsistent data. |
 | A18 | Week boundaries and "today" are computed in one configurable `TIME_ZONE` (default UTC). | Per-user time zones are out of scope. |
 | A19 | The Administrator role is separate from Django's superuser flag. Django admin is read-only and for operations staff only. | All writes go through the services, so the audit trail and business rules cannot be bypassed. |
+| A20 | A project's code cannot change after creation. | Codes identify projects to people and to integrations. |
+| A21 | Submitting checks every rule again, and resubmitting clears the previous rejection reason and decision from the timesheet. | An assignment may end or a project may be deactivated after a draft is saved. Earlier decisions stay in the audit log. |
+| A22 | A Consultant keeps seeing a project after their assignment ends; the list of assigned projects only shows current and upcoming assignments. | History stays visible (A14) without cluttering day-to-day lists. |
 
 ## Known limitations
 
@@ -42,6 +45,8 @@ Companion to [PLAN.md](PLAN.md). The README summarises this file.
 | L10 | No notifications. |
 | L11 | Anything left in Tier 2 or Tier 3 of the plan. The README lists these with their designs. |
 | L12 | Audit events are append-only in application code (`save()` and `delete()` on an existing event raise). Bulk queryset `update()` / `delete()` or raw SQL could still change them. |
+| L13 | One assignment row per consultant and project. A consultant whose assignment ended cannot be assigned to the same project again; the request returns a conflict. |
+| L14 | Changing a project's dates does not re-check timesheets that already have entries outside the new dates. |
 
 ## Production improvements
 
