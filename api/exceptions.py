@@ -49,7 +49,7 @@ def build_error_body(
             "message": message,
             "fields": fields or {},
             "details": details or {},
-            # Set by the request-ID middleware once it exists (PLAN.md Tier 2).
+            # Set by core.middleware.RequestIdMiddleware; also in X-Request-ID.
             "request_id": getattr(request, "request_id", None),
         }
     }
