@@ -25,6 +25,9 @@ class DurationField(serializers.CharField):
 
     def __init__(self, **kwargs) -> None:
         kwargs.setdefault("max_length", DURATION_TEXT_MAX_LENGTH)
+        kwargs.setdefault(
+            "help_text", "Such as `8h`, `4h30m`, `90m` or `1d` (8 hours)."
+        )
         super().__init__(**kwargs)
 
     def to_internal_value(self, data) -> int:
@@ -70,10 +73,12 @@ class TimesheetCreateSerializer(serializers.Serializer):
     submit = serializers.BooleanField(default=True)
     entries = EntryInputSerializer(many=True, allow_empty=True)
 
-    def __init__(self, *args, user: User, **kwargs) -> None:
+    def __init__(self, *args, user: User | None = None, **kwargs) -> None:
         super().__init__(*args, **kwargs)
-        # An unseen project reads as "does not exist", as in ADR 0006.
-        self.fields["project_id"].queryset = Project.objects.visible_to(user)
+        # An unseen project reads as "does not exist", as in ADR 0006. With no
+        # user (only when the OpenAPI schema is built) no project is valid.
+        if user is not None:
+            self.fields["project_id"].queryset = Project.objects.visible_to(user)
 
     def list_entries(self) -> list[EntryInput]:
         """The validated entries as service input. Call after `is_valid()`."""
