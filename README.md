@@ -2,7 +2,7 @@
 
 A small Django application for a consulting firm. Administrators manage consultants and projects, Project Managers assign consultants and approve timesheets, and Consultants submit weekly timesheets. A server-rendered UI serves people; a versioned REST API serves integrations.
 
-> Test, sample accounts and architecture sections are added as the build progresses.
+> The architecture section is added in a later step.
 
 ## Getting started
 
@@ -166,6 +166,38 @@ Every error has the same body:
 | 404 | `not_found` | The record does not exist or is outside your scope |
 | 409 | `duplicate_timesheet` | A timesheet already exists for that project and week; `details` has its `existing_id` and `status` |
 | 409 | `invalid_transition` | The timesheet's status does not allow the action, such as approving twice |
+
+## Tests and CI
+
+```bash
+pytest
+```
+
+Tests run against PostgreSQL. pytest-django creates and drops its own test database, so the database user needs permission to create databases; the Docker Compose user has it. 144 tests run in a few seconds.
+
+| Plan test ([PLAN.md](docs/PLAN.md) section 9) | Where |
+|---|---|
+| 1. A consultant cannot submit for an unassigned project or a date outside the assignment | `timesheets/tests/test_services.py`, `api/tests/test_api.py` |
+| 2. A cross-project daily total over 24 hours is rejected | `timesheets/tests/test_services.py`, `timesheets/tests/test_views.py`, `api/tests/test_api.py` |
+| 3. API: another PM approving gets 404; a consultant approving their own gets 403 | `api/tests/test_api.py` |
+| 4. Approving a non-submitted timesheet gets 409; rejecting needs a reason; transitions are audited | `timesheets/tests/test_services.py`, `api/tests/test_api.py` |
+| 5. API: a duplicate week gets 409 with `existing_id` | `api/tests/test_api.py` (the `PUT` half waits for the Tier 2 endpoint) |
+| 6. UI: a consultant opening another consultant's timesheet gets 404 | `timesheets/tests/test_views.py` |
+| 7. Duration parsing: valid input, bare numbers, garbage, over 24 hours | `timesheets/tests/test_durations.py` |
+
+Other tests cover role scoping, project and assignment rules, user creation, the seed command, the audit log and settings parsing.
+
+### Continuous integration
+
+[.github/workflows/ci.yml](.github/workflows/ci.yml) runs on every pull request into `main`, `dev` and `release/*`:
+
+1. Set up Python 3.12 and a PostgreSQL 17 service container.
+2. Install `requirements-dev.txt`.
+3. `ruff check .` and `ruff format --check .`
+4. `python manage.py makemigrations --check --dry-run`, which fails if a model change has no migration.
+5. `pytest`
+
+Actions are referenced by major version tag (`@v7`). The CI database password and secret key are throwaway values in the workflow, not secrets.
 
 ## Documentation
 
